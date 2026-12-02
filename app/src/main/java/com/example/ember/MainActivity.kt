@@ -6629,6 +6629,8 @@ class MainActivity : AppCompatActivity() {
 
         val etSpotifyUrl = view.findViewById<EditText>(R.id.etSpotifyUrl)
 
+        val ivClearSpotifyUrl = view.findViewById<ImageView>(R.id.ivClearSpotifyUrl)
+
         val btnPasteSpotify = view.findViewById<TextView>(R.id.btnPasteSpotify)
 
         val btnStartSpotifyImport = view.findViewById<MaterialButton>(R.id.btnStartSpotifyImport)
@@ -6638,11 +6640,25 @@ class MainActivity : AppCompatActivity() {
         val tvSpotifyStatus = view.findViewById<TextView>(R.id.tvSpotifyStatus)
 
         if (!prefillUrl.isNullOrBlank()) {
-            etSpotifyUrl.setText(prefillUrl.trim())
-            etSpotifyUrl.setSelection(prefillUrl.trim().length)
+            val cleaned = prefillUrl.trim()
+            etSpotifyUrl.setText(cleaned)
+            etSpotifyUrl.setSelection(cleaned.length)
+            ivClearSpotifyUrl.visibility = View.VISIBLE
         }
 
+        etSpotifyUrl.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                ivClearSpotifyUrl.visibility = if (s.isNullOrBlank()) View.GONE else View.VISIBLE
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
+        ivClearSpotifyUrl.setOnClickListener {
+            etSpotifyUrl.text.clear()
+            tvSpotifyStatus.visibility = View.GONE
+            etSpotifyUrl.requestFocus()
+        }
 
         btnPasteSpotify.setOnClickListener {
 
@@ -6650,7 +6666,12 @@ class MainActivity : AppCompatActivity() {
 
             val item = clipboard.primaryClip?.getItemAt(0)
 
-            val text = item?.text?.toString()?.trim() ?: ""
+            val rawClip = item?.coerceToText(this)?.toString()?.trim().orEmpty()
+            val text = if (EmberAudioEngine.isSpotifyUrl(rawClip)) {
+                EmberAudioEngine.extractSpotifyUrlFromText(rawClip)
+            } else {
+                rawClip
+            }
 
             if (text.isNotEmpty()) {
 
@@ -6678,13 +6699,15 @@ class MainActivity : AppCompatActivity() {
                 return
             }
 
-            hideKeyboard()
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.hideSoftInputFromWindow(etSpotifyUrl.windowToken, 0)
             pbSpotifyLoading.visibility = View.VISIBLE
             tvSpotifyStatus.visibility = View.VISIBLE
             tvSpotifyStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_primary))
             tvSpotifyStatus.text = "Fetching Spotify tracklist..."
             btnStartSpotifyImport.isEnabled = false
             btnPasteSpotify.isEnabled = false
+            ivClearSpotifyUrl.isEnabled = false
             etSpotifyUrl.isEnabled = false
 
             lifecycleScope.launch {
@@ -6701,6 +6724,7 @@ class MainActivity : AppCompatActivity() {
                 pbSpotifyLoading.visibility = View.GONE
                 btnStartSpotifyImport.isEnabled = true
                 btnPasteSpotify.isEnabled = true
+                ivClearSpotifyUrl.isEnabled = true
                 etSpotifyUrl.isEnabled = true
 
                 val tracks = result.tracks
@@ -10090,24 +10114,6 @@ class MainActivity : AppCompatActivity() {
 
 
 
-        dialog.setOnShowListener {
-
-            val bottomSheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-
-            if (bottomSheet != null) {
-
-                val behavior = com.google.android.material.bottomsheet.BottomSheetBehavior.from(bottomSheet)
-
-                behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
-
-                behavior.skipCollapsed = true
-
-            }
-
-        }
-
-
-
         val btnCloseQueue = view.findViewById<ImageButton>(R.id.btnCloseQueue)
 
         val cardNowPlaying = view.findViewById<View>(R.id.cardNowPlaying)
@@ -10952,11 +10958,48 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun BottomSheetDialog.applyEmberTheme() {
-        window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        window?.let { win ->
+            win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            @Suppress("DEPRECATION")
+            win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowCompat.setDecorFitsSystemWindows(win, false)
+            }
+        }
         setOnShowListener {
-            findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
-                sheet.setBackgroundColor(Color.TRANSPARENT)
-                sheet.background = null
+            val sheet = findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                ?: return@setOnShowListener
+            sheet.setBackgroundColor(Color.TRANSPARENT)
+            sheet.background = null
+
+            val behavior = com.google.android.material.bottomsheet.BottomSheetBehavior.from(sheet)
+            behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val coordinator = findViewById<View>(com.google.android.material.R.id.coordinator)
+                val targetInsetView = coordinator ?: sheet
+                val contentRoot = (sheet as? android.view.ViewGroup)?.getChildAt(0)
+                val baseBottomPadding = contentRoot?.paddingBottom ?: 0
+                ViewCompat.setOnApplyWindowInsetsListener(targetInsetView) { v, insets ->
+                    val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                    val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                    if (v.paddingBottom != imeBottom) {
+                        v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, imeBottom)
+                    }
+                    // Clear any duplicate bottom padding added by Material EdgeToEdgeCallback on sheet itself
+                    if (coordinator != null && sheet.paddingBottom != 0) {
+                        sheet.setPadding(sheet.paddingLeft, sheet.paddingTop, sheet.paddingRight, 0)
+                    }
+                    contentRoot?.let { child ->
+                        val targetChildBottom = baseBottomPadding + if (imeBottom > 0) 0 else navBottom
+                        if (child.paddingBottom != targetChildBottom) {
+                            child.setPadding(child.paddingLeft, child.paddingTop, child.paddingRight, targetChildBottom)
+                        }
+                    }
+                    insets
+                }
+                ViewCompat.requestApplyInsets(targetInsetView)
             }
         }
     }
