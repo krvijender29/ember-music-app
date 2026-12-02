@@ -540,17 +540,25 @@ class EmberDatabaseManager(private val context: Context) {
     }
 
     fun createPlaylist(name: String, description: String = ""): Playlist {
+        return createPlaylistWithTracks(name, description, emptyList())
+    }
+
+    /**
+     * Atomically creates a playlist with initial tracks in a single local write and ordered cloud sync.
+     */
+    fun createPlaylistWithTracks(name: String, description: String = "", initialTracks: List<Track>): Playlist {
+        val uniqueTracks = initialTracks.distinctBy { it.id }.toMutableList()
         val pl = Playlist(
             id = UUID.randomUUID().toString(), // PostgreSQL playlists.id is UUID
             name = name,
             description = description,
             createdAt = System.currentTimeMillis(),
-            tracks = mutableListOf()
+            tracks = uniqueTracks
         )
         val list = getPlaylists().toMutableList()
         list.add(0, pl)
         savePlaylists(list)
-        syncInsertPlaylist(pl)
+        syncInsertPlaylistWithTracks(pl)
         return pl
     }
 
@@ -1022,7 +1030,7 @@ class EmberDatabaseManager(private val context: Context) {
         }
     }
 
-    private fun syncInsertPlaylist(playlist: Playlist) {
+    private fun syncInsertPlaylistWithTracks(playlist: Playlist) {
         val user = authManager.currentUser ?: return
         if (user.isGuest) return
 
@@ -1045,8 +1053,31 @@ class EmberDatabaseManager(private val context: Context) {
                     .post(payload.toString().toRequestBody(mediaType))
                     .build()
 
-                val res = client.newCall(request).execute()
-                res.close()
+                val parentOk = client.newCall(request).execute().use { it.isSuccessful }
+                if (!parentOk || playlist.tracks.isEmpty()) return@launch
+
+                val songsArr = JSONArray()
+                playlist.tracks.forEachIndexed { index, track ->
+                    songsArr.put(
+                        JSONObject().apply {
+                            put("playlist_id", playlist.id)
+                            put("song_id", track.id)
+                            put("title", track.title)
+                            put("artist", track.artist)
+                            put("artwork_url", track.thumbnail)
+                            put("position", index + 1)
+                        }
+                    )
+                }
+
+                val batchReq = Request.Builder()
+                    .url("$SUPABASE_URL/rest/v1/playlist_songs")
+                    .header("apikey", SUPABASE_ANON_KEY)
+                    .header("Authorization", "Bearer $SUPABASE_ANON_KEY")
+                    .header("Prefer", "resolution=merge-duplicates")
+                    .post(songsArr.toString().toRequestBody(mediaType))
+                    .build()
+                client.newCall(batchReq).execute().close()
             } catch (e: Exception) {
                 Log.w(TAG, "Cloud sync insert playlist error: ${e.message}")
             }
@@ -1347,6 +1378,8 @@ class EmberDatabaseManager(private val context: Context) {
                 put("durationSec", track.durationSec)
                 put("isLiked", track.isLiked)
                 put("isYoutubeFallback", track.isYoutubeFallback)
+                put("youtubeVideoId", track.youtubeVideoId ?: "")
+                put("source", track.source)
             }
             val queueArr = serializeTracks(queue)
             prefs.edit()
@@ -1380,7 +1413,9 @@ class EmberDatabaseManager(private val context: Context) {
                 duration = obj.optString("duration", "--:--"),
                 durationSec = obj.optInt("durationSec", 0),
                 isLiked = obj.optBoolean("isLiked", false),
-                isYoutubeFallback = obj.optBoolean("isYoutubeFallback", false)
+                isYoutubeFallback = obj.optBoolean("isYoutubeFallback", false),
+                youtubeVideoId = obj.optString("youtubeVideoId", "").ifEmpty { null },
+                source = obj.optString("source", "ytmusic")
             )
             val pos = prefs.getLong("last_played_position", 0L)
             val queueStr = prefs.getString("last_played_queue", "[]") ?: "[]"

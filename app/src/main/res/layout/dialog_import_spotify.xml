@@ -48,7 +48,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Paste any public Spotify playlist URL. EMBER will parse each track and resolve it into high-fidelity direct audio streams in your library."
+        android:text="Paste any public Spotify playlist, album, or track URL. EMBER will parse each track and resolve it into high-fidelity direct audio streams in your library."
         android:textColor="@color/text_secondary"
         android:textSize="13sp" />
 
@@ -64,7 +64,10 @@
             android:layout_height="match_parent"
             android:layout_toStartOf="@+id/btnPasteSpotify"
             android:background="@null"
-            android:hint="open.spotify.com/playlist/..."
+            android:hint="open.spotify.com/playlist/... or spotify.link/..."
+            android:imeOptions="actionGo"
+            android:inputType="textUri"
+            android:maxLines="1"
             android:paddingStart="16dp"
             android:paddingEnd="8dp"
             android:textColor="@color/text_primary"
@@ -100,10 +103,11 @@
 
     <TextView
         android:id="@+id/tvSpotifyStatus"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:layout_marginTop="6dp"
+        android:gravity="center"
         android:textColor="@color/accent_primary"
         android:textSize="12sp"
         android:visibility="gone" />

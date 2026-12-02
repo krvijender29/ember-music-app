@@ -5924,6 +5924,11 @@ class MainActivity : AppCompatActivity() {
 
                 if (query.isNotEmpty()) {
 
+                    if (EmberAudioEngine.isSpotifyUrl(query)) {
+                        cardSearchAutocomplete.visibility = View.GONE
+                        return
+                    }
+
                     // Only fetch suggestions while user is typing – do NOT auto-trigger search
 
                     searchDebounceJob = lifecycleScope.launch {
@@ -6159,6 +6164,13 @@ class MainActivity : AppCompatActivity() {
     private fun executeSearch(query: String) {
 
         if (query.isBlank()) return
+
+        if (EmberAudioEngine.isSpotifyUrl(query)) {
+            cardSearchAutocomplete.visibility = View.GONE
+            hideKeyboard()
+            openSpotifyImportDialog(prefillUrl = query.trim(), autoStart = true)
+            return
+        }
 
         etSearch.setText(query)
 
@@ -6605,7 +6617,7 @@ class MainActivity : AppCompatActivity() {
 
     // ==========================================
 
-    private fun openSpotifyImportDialog() {
+    private fun openSpotifyImportDialog(prefillUrl: String? = null, autoStart: Boolean = false) {
 
         val dialog = BottomSheetDialog(this, R.style.Theme_Ember_TransparentBottomSheetDialog).apply { applyEmberTheme() }
 
@@ -6625,6 +6637,11 @@ class MainActivity : AppCompatActivity() {
 
         val tvSpotifyStatus = view.findViewById<TextView>(R.id.tvSpotifyStatus)
 
+        if (!prefillUrl.isNullOrBlank()) {
+            etSpotifyUrl.setText(prefillUrl.trim())
+            etSpotifyUrl.setSelection(prefillUrl.trim().length)
+        }
+
 
 
         btnPasteSpotify.setOnClickListener {
@@ -6633,11 +6650,12 @@ class MainActivity : AppCompatActivity() {
 
             val item = clipboard.primaryClip?.getItemAt(0)
 
-            val text = item?.text?.toString() ?: ""
+            val text = item?.text?.toString()?.trim() ?: ""
 
             if (text.isNotEmpty()) {
 
                 etSpotifyUrl.setText(text)
+                etSpotifyUrl.setSelection(text.length)
 
             } else {
 
@@ -6647,88 +6665,108 @@ class MainActivity : AppCompatActivity() {
 
         }
 
-
-
-        btnStartSpotifyImport.setOnClickListener {
-
+        fun startImport() {
             val url = etSpotifyUrl.text.toString().trim()
 
-            if (url.isEmpty() || !url.contains("spotify.com")) {
-
-                Toast.makeText(this, "Please enter a valid Spotify playlist URL", Toast.LENGTH_SHORT).show()
-
-                return@setOnClickListener
-
+            if (!EmberAudioEngine.isSpotifyUrl(url)) {
+                Toast.makeText(this, "Please enter a valid public Spotify URL", Toast.LENGTH_SHORT).show()
+                return
             }
 
+            if (!isNetworkAvailable()) {
+                Toast.makeText(this, "Internet connection required to import from Spotify", Toast.LENGTH_SHORT).show()
+                return
+            }
 
-
+            hideKeyboard()
             pbSpotifyLoading.visibility = View.VISIBLE
-
             tvSpotifyStatus.visibility = View.VISIBLE
-
-            tvSpotifyStatus.text = "Resolving playlist tracks to high-fidelity audio..."
-
+            tvSpotifyStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_primary))
+            tvSpotifyStatus.text = "Fetching Spotify tracklist..."
             btnStartSpotifyImport.isEnabled = false
-
-
+            btnPasteSpotify.isEnabled = false
+            etSpotifyUrl.isEnabled = false
 
             lifecycleScope.launch {
+                val result = EmberAudioEngine.importSpotifyPlaylistDetailed(url) { _, _, stage ->
+                    runOnUiThread {
+                        if (dialog.isShowing && !isFinishing && !isDestroyed) {
+                            tvSpotifyStatus.text = stage
+                        }
+                    }
+                }
 
-                val (playlistName, tracks) = EmberAudioEngine.importSpotifyPlaylist(url)
+                if (isFinishing || isDestroyed) return@launch
 
                 pbSpotifyLoading.visibility = View.GONE
-
-                tvSpotifyStatus.visibility = View.GONE
-
                 btnStartSpotifyImport.isEnabled = true
+                btnPasteSpotify.isEnabled = true
+                etSpotifyUrl.isEnabled = true
 
-
-
+                val tracks = result.tracks
                 if (tracks.isNotEmpty()) {
+                    tvSpotifyStatus.visibility = View.GONE
+                    val pl = dbManager.createPlaylistWithTracks(
+                        result.playlistName,
+                        "Imported from Spotify (${tracks.size} tracks)",
+                        tracks
+                    )
 
-                    val pl = dbManager.createPlaylist(playlistName, "Imported from Spotify (${tracks.size} tracks)")
-
-                    for (t in tracks) {
-
-                        dbManager.addTrackToPlaylist(pl.id, t)
-
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val limit = (tracks.size - 1).coerceAtMost(20)
+                        for (i in 0 until limit) {
+                            dbManager.recordArtistTransition(tracks[i].artist, tracks[i + 1].artist, 1.5f)
+                        }
                     }
-                for (i in 0 until tracks.size - 1) {
-                    dbManager.recordArtistTransition(tracks[i].artist, tracks[i + 1].artist, 1.5f)
-                }
 
                     refreshLibraryTab()
+                    refreshHomePlaylistsSection()
 
-                    dialog.dismiss()
+                    if (dialog.isShowing) {
+                        dialog.dismiss()
+                    }
 
-                    Toast.makeText(this@MainActivity, "Imported \"$playlistName\" with ${tracks.size} songs!", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Imported \"${result.playlistName}\" with ${tracks.size} songs!",
+                        Toast.LENGTH_LONG
+                    ).show()
 
-
-
-                    // Play imported playlist immediately
+                    openPlaylistView(pl)
 
                     playlistQueue.clear()
-
                     playlistQueue.addAll(tracks)
-
                     currentTrackIndex = 0
-
                     playTrack(tracks[0])
-
                 } else {
-
-                    Toast.makeText(this@MainActivity, "Could not resolve songs from this link. Please ensure it's a public playlist.", Toast.LENGTH_LONG).show()
-
+                    val msg = result.errorMessage
+                        ?: "Could not resolve songs from this link. Please ensure it's a public playlist."
+                    tvSpotifyStatus.visibility = View.VISIBLE
+                    tvSpotifyStatus.setTextColor(Color.parseColor("#FF6B6B"))
+                    tvSpotifyStatus.text = msg
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
                 }
-
             }
+        }
 
+        etSpotifyUrl.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
+                startImport()
+                true
+            } else false
+        }
+
+        btnStartSpotifyImport.setOnClickListener {
+            startImport()
         }
 
 
 
         dialog.show()
+
+        if (autoStart && !prefillUrl.isNullOrBlank()) {
+            view.post { startImport() }
+        }
 
     }
 

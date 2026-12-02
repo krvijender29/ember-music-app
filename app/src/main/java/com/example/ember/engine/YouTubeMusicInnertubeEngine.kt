@@ -569,34 +569,79 @@ object YouTubeMusicInnertubeEngine {
     // =========================================================================
 
     /**
-     * Resolves external track metadata (title + artist) to a verified 11-char YouTube video ID.
+     * Resolves external track metadata (title + artist) to the best matching YouTube Music Track.
      */
-    suspend fun resolveTrackToVideoId(title: String, artist: String): String? = withContext(Dispatchers.IO) {
-        val cleanTitle = title.replace(Regex("\\(.*\\)|\\[.*\\]"), "").trim()
-        val cleanArtist = artist.split(",", "&", "feat.", "ft.").firstOrNull()?.trim() ?: artist.trim()
-        val query = "$cleanTitle $cleanArtist"
+    suspend fun resolveExternalTrackMatch(title: String, artist: String): Track? = withContext(Dispatchers.IO) {
+        val normalizedTitle = title.replace('\u00A0', ' ').trim()
+        if (normalizedTitle.isBlank()) return@withContext null
 
-        val cacheKey = "resolve_vid:$query"
+        val strippedTitle = normalizedTitle
+            .replace(Regex("\\([^)]*\\)|\\[[^]]*\\]"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .ifBlank { normalizedTitle }
+        val primaryArtist = artist.replace('\u00A0', ' ')
+            .split(Regex("[,&/]|\\bfeat\\.?\\b|\\bft\\.?\\b", RegexOption.IGNORE_CASE))
+            .firstOrNull()
+            ?.trim()
+            .orEmpty()
+
+        val cacheKey = "resolve_match:${normalizedTitle.lowercase()}|${primaryArtist.lowercase()}"
         getCached(cacheKey)?.let {
-            return@withContext it as String
+            return@withContext it as Track
         }
 
-        val songs = searchSongs(query, limit = 5)
-        val matched = songs.firstOrNull()?.getResolvedVideoId()
-        if (matched != null) {
-            putCache(cacheKey, matched)
-            return@withContext matched
+        val queries = linkedSetOf<String>().apply {
+            if (primaryArtist.isNotBlank()) {
+                add("$normalizedTitle $primaryArtist")
+                if (strippedTitle != normalizedTitle) add("$strippedTitle $primaryArtist")
+            }
+            add(strippedTitle)
         }
 
-        // Secondary query: clean title only
-        val fallbackSongs = searchSongs(cleanTitle, limit = 5)
-        val fallbackMatched = fallbackSongs.firstOrNull()?.getResolvedVideoId()
-        if (fallbackMatched != null) {
-            putCache(cacheKey, fallbackMatched)
-            return@withContext fallbackMatched
+        val expectedTitleLower = strippedTitle.lowercase()
+        val expectedArtistLower = primaryArtist.lowercase()
+
+        for (query in queries) {
+            val candidates = searchSongs(query, limit = 5)
+            val best = candidates
+                .filter { !it.getResolvedVideoId().isNullOrBlank() }
+                .maxByOrNull { candidate ->
+                    scoreTrackMatch(candidate, expectedTitleLower, expectedArtistLower)
+                }
+            if (best != null) {
+                putCache(cacheKey, best)
+                return@withContext best
+            }
         }
 
         return@withContext null
+    }
+
+    private fun scoreTrackMatch(candidate: Track, expectedTitleLower: String, expectedArtistLower: String): Int {
+        var score = 0
+        val candTitle = candidate.title.lowercase()
+        val candArtist = candidate.artist.lowercase()
+
+        if (candTitle == expectedTitleLower) score += 6
+        else if (candTitle.contains(expectedTitleLower) || expectedTitleLower.contains(candTitle)) score += 3
+
+        if (expectedArtistLower.isNotBlank() && candArtist.contains(expectedArtistLower)) score += 4
+
+        val noisyMarkers = listOf("slowed", "reverb", "karaoke", "8d audio", "nightcore", "cover")
+        for (marker in noisyMarkers) {
+            if (candTitle.contains(marker) && !expectedTitleLower.contains(marker)) {
+                score -= 5
+            }
+        }
+        return score
+    }
+
+    /**
+     * Resolves external track metadata (title + artist) to a verified 11-char YouTube video ID.
+     */
+    suspend fun resolveTrackToVideoId(title: String, artist: String): String? {
+        return resolveExternalTrackMatch(title, artist)?.getResolvedVideoId()
     }
 
     // =========================================================================
