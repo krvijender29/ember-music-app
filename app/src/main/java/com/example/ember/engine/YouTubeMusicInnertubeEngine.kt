@@ -652,96 +652,20 @@ object YouTubeMusicInnertubeEngine {
      * Resolves playable high-bitrate direct audio URL for a YouTube video ID.
      * Uses fast proxy instances with instant failover.
      */
+    /**
+     * Multi-client stream resolution powered by StreamResolutionEngine
+     * (VISIONOS -> IOS -> ANDROID_VR -> ANDROID_MUSIC -> ANDROID -> TVHTML5 -> WEB_REMIX Cipher -> Piped -> JioSaavn -> Metadata Fallback)
+     * with Range probe validation to eliminate HTTP 403 and 1 MiB preview caps.
+     */
     suspend fun resolveAudioStream(videoId: String): String = withContext(Dispatchers.IO) {
         val cleanVid = videoId.trim()
         if (cleanVid.isBlank()) return@withContext ""
-
-        val cacheKey = "stream:$cleanVid"
-        getCached(cacheKey)?.let {
-            return@withContext it as String
+        val resolved = StreamResolutionEngine.resolveForTrack(videoId = cleanVid)
+        if (resolved != null && resolved.url.isNotBlank()) {
+            Log.i(TAG, "Resolved ${resolved.sourceEngine} (${resolved.bitrateKbps} kbps) for $cleanVid")
+            return@withContext resolved.url
         }
-
-        // Direct Ultra-Fast YouTube Innertube Player Resolution (<300ms)
-        try {
-            val json = JSONObject().apply {
-                val clientObj = JSONObject().apply {
-                    put("clientName", "ANDROID")
-                    put("clientVersion", "20.10.38")
-                    put("androidSdkVersion", 34)
-                    put("hl", "en")
-                    put("gl", "US")
-                }
-                put("context", JSONObject().apply { put("client", clientObj) })
-                put("videoId", cleanVid)
-            }
-            val body = json.toString().toRequestBody(JSON_MEDIA_TYPE)
-            val req = Request.Builder()
-                .url("https://www.youtube.com/youtubei/v1/player")
-                .header("User-Agent", "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip")
-                .header("Content-Type", "application/json")
-                .post(body)
-                .build()
-
-            val res = client.newCall(req).execute()
-            val resBody = res.body?.string() ?: ""
-            if (resBody.isNotBlank()) {
-                val root = JSONObject(resBody)
-                val streamingData = root.optJSONObject("streamingData")
-
-                // Priority 1: Progressive MP4 Formats (itag 18 / 22 in `formats`)
-                // Google Video NEVER requires a PoToken on progressive muxed MP4 formats.
-                // Open-ended Range (bytes=0-) and seeking (HTTP 206) work 100% reliably with ZERO 403 Forbidden!
-                val formats = streamingData?.optJSONArray("formats")
-                if (formats != null && formats.length() > 0) {
-                    for (i in 0 until formats.length()) {
-                        val format = formats.getJSONObject(i)
-                        val itag = format.optInt("itag", 0)
-                        val url = format.optString("url", "")
-                        if (url.isNotBlank() && itag == 18) {
-                            putCache(cacheKey, url)
-                            Log.i(TAG, "Resolved Progressive YouTube stream (itag 18): $cleanVid")
-                            return@withContext url
-                        }
-                    }
-                    for (i in 0 until formats.length()) {
-                        val format = formats.getJSONObject(i)
-                        val url = format.optString("url", "")
-                        if (url.isNotBlank()) {
-                            putCache(cacheKey, url)
-                            Log.i(TAG, "Resolved Progressive YouTube stream (format): $cleanVid")
-                            return@withContext url
-                        }
-                    }
-                }
-
-                // Priority 2: Adaptive Formats fallback (if progressive not present)
-                val adaptiveFormats = streamingData?.optJSONArray("adaptiveFormats")
-                if (adaptiveFormats != null && adaptiveFormats.length() > 0) {
-                    var bestUrl = ""
-                    var maxBitrate = 0
-                    for (i in 0 until adaptiveFormats.length()) {
-                        val format = adaptiveFormats.getJSONObject(i)
-                        val mimeType = format.optString("mimeType", "")
-                        if (mimeType.contains("audio", ignoreCase = true)) {
-                            val url = format.optString("url", "")
-                            val bitrate = format.optInt("bitrate", 0)
-                            if (url.isNotBlank() && bitrate >= maxBitrate) {
-                                maxBitrate = bitrate
-                                bestUrl = url
-                            }
-                        }
-                    }
-                    if (bestUrl.isNotBlank()) {
-                        putCache(cacheKey, bestUrl)
-                        Log.i(TAG, "Direct YouTube adaptive stream fallback: $cleanVid (${maxBitrate / 1000} kbps)")
-                        return@withContext bestUrl
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Direct YouTube stream resolution error for $cleanVid: ${e.message}")
-        }
-
+        Log.e(TAG, "All stream resolution fallbacks exhausted for $cleanVid")
         return@withContext ""
     }
 
@@ -993,15 +917,53 @@ object YouTubeMusicInnertubeEngine {
     }
 
     private fun extractVideoIdFromCard(card: JSONObject): String {
-        val btn = card.optJSONObject("buttons")
-        val playEndpoint = card.optJSONObject("thumbnail")
-            ?.optJSONObject("musicThumbnailRenderer")
-            ?.optJSONObject("thumbnail")
-
         val vid1 = card.optJSONObject("onTap")
             ?.optJSONObject("watchEndpoint")
             ?.optString("videoId", "") ?: ""
         if (vid1.isNotBlank()) return vid1
+
+        val overlayVid = card.optJSONObject("thumbnailOverlay")
+            ?.optJSONObject("musicItemThumbnailOverlayRenderer")
+            ?.optJSONObject("content")
+            ?.optJSONObject("musicPlayButtonRenderer")
+            ?.optJSONObject("playNavigationEndpoint")
+            ?.optJSONObject("watchEndpoint")
+            ?.optString("videoId", "") ?: ""
+        if (overlayVid.isNotBlank()) return overlayVid
+
+        val buttons = card.optJSONArray("buttons")
+        if (buttons != null) {
+            for (i in 0 until buttons.length()) {
+                val btnObj = buttons.optJSONObject(i) ?: continue
+                val vidBtn = btnObj.optJSONObject("buttonRenderer")
+                    ?.optJSONObject("command")
+                    ?.optJSONObject("watchEndpoint")
+                    ?.optString("videoId", "")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: btnObj.optJSONObject("musicPlayButtonRenderer")
+                        ?.optJSONObject("playNavigationEndpoint")
+                        ?.optJSONObject("watchEndpoint")
+                        ?.optString("videoId", "")
+                        ?.takeIf { it.isNotBlank() }
+                if (!vidBtn.isNullOrBlank()) return vidBtn
+            }
+        }
+
+        val menuItems = card.optJSONObject("menu")
+            ?.optJSONObject("menuRenderer")
+            ?.optJSONArray("items")
+        if (menuItems != null) {
+            for (i in 0 until menuItems.length()) {
+                val menuItem = menuItems.optJSONObject(i) ?: continue
+                val nav = menuItem.optJSONObject("menuNavigationItemRenderer")
+                    ?.optJSONObject("navigationEndpoint")
+                val vidMenu = nav?.optJSONObject("watchEndpoint")?.optString("videoId", "")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: nav?.optJSONObject("watchPlaylistEndpoint")?.optString("videoId", "")
+                        ?.takeIf { it.isNotBlank() }
+                if (!vidMenu.isNullOrBlank()) return vidMenu
+            }
+        }
 
         return ""
     }

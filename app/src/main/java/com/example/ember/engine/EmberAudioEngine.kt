@@ -190,51 +190,89 @@ object EmberAudioEngine {
      * Ultra-fast (<300ms) direct audio stream resolution.
      * Directly queries YouTube's Android player endpoint for high-bitrate audio stream from Google CDN.
      */
+    suspend fun resolveAudioStreamInfo(
+        track: Track,
+        excludeClients: Set<String> = emptySet(),
+        forceRefresh: Boolean = false,
+        preferHighBitrate: Boolean = true
+    ): ResolvedStream? = withContext(Dispatchers.IO) {
+        if (!forceRefresh && excludeClients.isEmpty() && track.audioUrl.isNotBlank() && !isPreviewUrl(track.audioUrl)) {
+            val existingVid = track.getResolvedVideoId().orEmpty()
+            val cachedMeta = if (existingVid.isNotBlank()) StreamResolutionEngine.getLatestMetadataForVideo(existingVid) else null
+            return@withContext cachedMeta?.copy(url = track.audioUrl) ?: ResolvedStream(
+                url = track.audioUrl,
+                sourceEngine = if (track.audioUrl.contains("saavncdn.com")) "JIOSAAVN" else "CACHED_STREAM",
+                clientName = PlayerClientCatalog.extractQueryParam(track.audioUrl, "c").ifBlank { "VISIONOS" },
+                bitrateKbps = if (preferHighBitrate) 160 else 128,
+                durationMs = track.durationSec * 1000L,
+                headers = StreamResolutionEngine.getHeadersForResolvedUrl(track.audioUrl),
+                resolvedVideoId = existingVid
+            )
+        }
+
+        val knownVid = track.getResolvedVideoId()
+            ?: YouTubeMusicInnertubeEngine.resolveTrackToVideoId(
+                MetadataCleaner.clean(track.title, track.artist).cleanTitle.ifBlank { track.title },
+                MetadataCleaner.scrubChannelJunk(track.artist)
+            )?.also { track.youtubeVideoId = it }
+
+        val resolved = StreamResolutionEngine.resolveForTrack(
+            videoId = knownVid.orEmpty(),
+            title = track.title,
+            artist = track.artist,
+            durationMs = track.durationSec * 1000L,
+            preferHighBitrate = preferHighBitrate,
+            excludeClients = excludeClients,
+            forceRefresh = forceRefresh
+        )
+
+        if (resolved != null && resolved.url.isNotBlank()) {
+            track.audioUrl = resolved.url
+            track.isYoutubeFallback = true
+            if (resolved.resolvedVideoId.isNotBlank() && track.youtubeVideoId.isNullOrBlank()) {
+                track.youtubeVideoId = resolved.resolvedVideoId
+            }
+            Log.i(TAG, "Stream resolved via ${resolved.sourceEngine} (${resolved.bitrateKbps} kbps) for ${track.title}")
+        } else {
+            Log.w(TAG, "Unable to resolve stream for ${track.title} by ${track.artist}")
+        }
+        return@withContext resolved
+    }
+
     suspend fun resolveAudioUrl(track: Track): String = withContext(Dispatchers.IO) {
-        if (track.audioUrl.isNotBlank() && !isPreviewUrl(track.audioUrl)) {
-            return@withContext track.audioUrl
-        }
-
-        // 1. Direct resolution if YouTube video ID is already known
-        val directVid = track.getResolvedVideoId()
-        if (!directVid.isNullOrBlank()) {
-            val stream = YouTubeMusicInnertubeEngine.resolveAudioStream(directVid)
-            if (stream.isNotBlank()) {
-                track.audioUrl = stream
-                track.isYoutubeFallback = true
-                Log.i(TAG, "Ultra-fast direct YouTube stream resolved: ${track.title} ($directVid)")
-                return@withContext stream
-            }
-        }
-
-        // 2. Resolve metadata (title + artist) to 11-char YouTube video ID and fetch direct stream
-        val resolvedVid = YouTubeMusicInnertubeEngine.resolveTrackToVideoId(track.title, track.artist)
-        if (!resolvedVid.isNullOrBlank()) {
-            track.youtubeVideoId = resolvedVid
-            val stream = YouTubeMusicInnertubeEngine.resolveAudioStream(resolvedVid)
-            if (stream.isNotBlank()) {
-                track.audioUrl = stream
-                track.isYoutubeFallback = true
-                Log.i(TAG, "Resolved YouTube stream via Innertube: ${track.title} ($resolvedVid)")
-                return@withContext stream
-            }
-        }
-
-        return@withContext ""
+        return@withContext resolveAudioStreamInfo(track)?.url.orEmpty()
     }
 
     suspend fun getAlbumTracks(albumId: String, albumTitle: String): List<Track> = withContext(Dispatchers.IO) {
-        if (albumId.isNotBlank() && (albumId.startsWith("MPRE") || albumId.startsWith("VLPL") || albumId.startsWith("OLAK"))) {
-            val tracks = YouTubeMusicInnertubeEngine.browse(albumId)
-            if (tracks.isNotEmpty()) return@withContext tracks
+        val cleanId = albumId.trim()
+        if (cleanId.isNotBlank()) {
+            val candidates = buildList {
+                add(cleanId)
+                if ((cleanId.startsWith("OLAK") || cleanId.startsWith("PL")) && !cleanId.startsWith("VL")) {
+                    add("VL$cleanId")
+                }
+            }
+            for (browseId in candidates) {
+                val tracks = YouTubeMusicInnertubeEngine.browse(browseId)
+                if (tracks.isNotEmpty()) return@withContext tracks
+            }
         }
         return@withContext YouTubeMusicInnertubeEngine.searchSongs("$albumTitle full album songs", 25)
     }
 
     suspend fun getPlaylistTracks(playlistId: String, playlistTitle: String): List<Track> = withContext(Dispatchers.IO) {
-        if (playlistId.isNotBlank() && (playlistId.startsWith("VLPL") || playlistId.startsWith("PL") || playlistId.startsWith("RD"))) {
-            val tracks = YouTubeMusicInnertubeEngine.browse(playlistId)
-            if (tracks.isNotEmpty()) return@withContext tracks
+        val cleanId = playlistId.trim()
+        if (cleanId.isNotBlank()) {
+            val candidates = buildList {
+                if ((cleanId.startsWith("PL") || cleanId.startsWith("OLAK") || cleanId.startsWith("RD")) && !cleanId.startsWith("VL")) {
+                    add("VL$cleanId")
+                }
+                add(cleanId)
+            }.distinct()
+            for (browseId in candidates) {
+                val tracks = YouTubeMusicInnertubeEngine.browse(browseId)
+                if (tracks.isNotEmpty()) return@withContext tracks
+            }
         }
         return@withContext YouTubeMusicInnertubeEngine.searchSongs("$playlistTitle songs", 25)
     }

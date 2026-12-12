@@ -148,70 +148,97 @@ class EmberDownloadManager private constructor(private val context: Context) {
 
         val job = scope.launch {
             try {
-                // 1. Resolve direct audio stream URL if not already valid progressive
-                var streamUrl = track.audioUrl
-                val vid = track.getResolvedVideoId() ?: track.id
-                if (streamUrl.isBlank() || streamUrl.contains("itunes.apple.com") || com.example.ember.engine.EmberAudioEngine.isExpiredUrl(streamUrl)) {
-                    val resolved = YouTubeMusicInnertubeEngine.resolveAudioStream(vid)
-                    if (resolved.isNotBlank()) {
-                        streamUrl = resolved
-                    } else {
-                        // Secondary query lookup
-                        val altVid = YouTubeMusicInnertubeEngine.resolveTrackToVideoId("${track.title} audio", track.artist)
-                        if (!altVid.isNullOrBlank()) {
-                            val altUrl = YouTubeMusicInnertubeEngine.resolveAudioStream(altVid)
-                            if (altUrl.isNotBlank()) streamUrl = altUrl
-                        }
-                    }
-                }
-
-                if (streamUrl.isBlank()) {
-                    throw IllegalStateException("Unable to resolve audio stream for ${track.title}")
+                // 1. Resolve audio stream + matched headers via multi-client StreamResolutionEngine
+                val preferHigh = EmberPlayerPreferences.isPreferHighQuality(context)
+                val streamInfo = com.example.ember.engine.EmberAudioEngine.resolveAudioStreamInfo(
+                    track = track,
+                    preferHighBitrate = preferHigh
+                ) ?: throw IllegalStateException("Unable to resolve audio stream for ${track.title}")
+                val streamUrl = streamInfo.url
+                val streamHeaders = streamInfo.headers.ifEmpty {
+                    com.example.ember.engine.PlayerClientCatalog.headersForStreamUrl(streamUrl)
                 }
 
                 val safeId = trackId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
                 val tmpAudioFile = File(musicDir, "$safeId.tmp")
                 val finalAudioFile = File(musicDir, "$safeId.m4a")
 
-                // 2. Stream Audio Download
-                val req = Request.Builder()
-                    .url(streamUrl)
-                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                    .header("Accept", "*/*")
-                    .header("Connection", "keep-alive")
-                    .build()
-
-                val res = client.newCall(req).execute()
-                if (!res.isSuccessful) {
-                    throw IllegalStateException("HTTP ${res.code} downloading audio")
+                // 2. Stream Audio Download (bounded 768KB Range chunks for GoogleVideo CDN to bypass throttling)
+                val knownClen = if (streamInfo.contentLengthBytes > 0L) {
+                    streamInfo.contentLengthBytes
+                } else {
+                    com.example.ember.engine.PlayerClientCatalog.extractContentLengthFromUrl(streamUrl)
                 }
 
-                val body = res.body ?: throw IllegalStateException("Empty response body")
-                val totalBytes = body.contentLength()
-                var bytesReadTotal = 0L
+                FileOutputStream(tmpAudioFile).use { outputStream ->
+                    if (streamUrl.contains("googlevideo.com", ignoreCase = true) && knownClen > 0L) {
+                        val chunkSize = com.example.ember.engine.ChunkedDataSource.DEFAULT_CHUNK_SIZE_BYTES
+                        var offset = 0L
+                        var lastPercent = 0
+                        val buffer = ByteArray(16384)
+                        while (offset < knownClen) {
+                            val end = minOf(offset + chunkSize - 1L, knownClen - 1L)
+                            val chunkReqBuilder = Request.Builder()
+                                .url(streamUrl)
+                                .header("Range", "bytes=$offset-$end")
+                                .header("Accept", "*/*")
+                            streamHeaders.forEach { (k, v) -> chunkReqBuilder.header(k, v) }
 
-                val inputStream: InputStream = body.byteStream()
-                val outputStream = FileOutputStream(tmpAudioFile)
-                val buffer = ByteArray(8192)
-                var read: Int
+                            client.newCall(chunkReqBuilder.build()).execute().use { res ->
+                                if (res.code != 200 && res.code != 206) {
+                                    throw IllegalStateException("HTTP ${res.code} downloading chunk $offset-$end")
+                                }
+                                val body = res.body ?: throw IllegalStateException("Empty chunk body")
+                                body.byteStream().use { input ->
+                                    var read: Int
+                                    while (input.read(buffer).also { read = it } != -1) {
+                                        outputStream.write(buffer, 0, read)
+                                        offset += read
+                                        val percent = ((offset * 100) / knownClen).toInt().coerceIn(0, 100)
+                                        if (percent != lastPercent) {
+                                            lastPercent = percent
+                                            activeProgress[trackId] = percent
+                                            notifyListeners(DownloadState.Progress(track, percent, offset, knownClen))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val reqBuilder = Request.Builder()
+                            .url(streamUrl)
+                            .header("Accept", "*/*")
+                            .header("Connection", "keep-alive")
+                        streamHeaders.forEach { (k, v) -> reqBuilder.header(k, v) }
 
-                var lastPercent = 0
-                while (inputStream.read(buffer).also { read = it } != -1) {
-                    outputStream.write(buffer, 0, read)
-                    bytesReadTotal += read
-                    if (totalBytes > 0) {
-                        val percent = ((bytesReadTotal * 100) / totalBytes).toInt().coerceIn(0, 100)
-                        if (percent != lastPercent) {
-                            lastPercent = percent
-                            activeProgress[trackId] = percent
-                            notifyListeners(DownloadState.Progress(track, percent, bytesReadTotal, totalBytes))
+                        client.newCall(reqBuilder.build()).execute().use { res ->
+                            if (!res.isSuccessful) {
+                                throw IllegalStateException("HTTP ${res.code} downloading audio")
+                            }
+                            val body = res.body ?: throw IllegalStateException("Empty response body")
+                            val totalBytes = body.contentLength()
+                            var bytesReadTotal = 0L
+                            val buffer = ByteArray(16384)
+                            var read: Int
+                            var lastPercent = 0
+                            body.byteStream().use { inputStream ->
+                                while (inputStream.read(buffer).also { read = it } != -1) {
+                                    outputStream.write(buffer, 0, read)
+                                    bytesReadTotal += read
+                                    if (totalBytes > 0) {
+                                        val percent = ((bytesReadTotal * 100) / totalBytes).toInt().coerceIn(0, 100)
+                                        if (percent != lastPercent) {
+                                            lastPercent = percent
+                                            activeProgress[trackId] = percent
+                                            notifyListeners(DownloadState.Progress(track, percent, bytesReadTotal, totalBytes))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+                    outputStream.flush()
                 }
-
-                outputStream.flush()
-                outputStream.close()
-                inputStream.close()
 
                 if (tmpAudioFile.length() < 50_000L) {
                     val size = tmpAudioFile.length()

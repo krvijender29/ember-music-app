@@ -11,6 +11,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import java.io.File
 import android.os.Build
@@ -35,7 +39,13 @@ import coil.request.SuccessResult
 import com.example.ember.MainActivity
 import com.example.ember.R
 import com.example.ember.data.EmberDatabaseManager
+import com.example.ember.data.EmberPlayerPreferences
+import com.example.ember.engine.ChunkedDataSource
 import com.example.ember.engine.EmberAudioEngine
+import com.example.ember.engine.PlaybackCutoffGuard
+import com.example.ember.engine.StreamResolutionEngine
+import com.example.ember.engine.VisitorDataManager
+import com.example.ember.engine.YouTubeCipherSolver
 import com.example.ember.engine.YouTubeMusicInnertubeEngine
 import com.example.ember.engine.EmberRecommendationEngine
 import com.example.ember.model.Track
@@ -81,6 +91,27 @@ class EmberPlaybackService : MediaSessionService() {
     private var positionPersistJob: Job? = null
     private var isAutoRecommending: Boolean = false
     private var wakeLock: PowerManager.WakeLock? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var audioManagerRef: AudioManager? = null
+    private var recoveryAttemptsForTrackId: String = ""
+    private var recoveryAttemptCount: Int = 0
+    private var cutoffRecoveredTrackId: String = ""
+    private var wasPausedByVolumeMute: Boolean = false
+
+    private val bluetoothDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+            val hasBluetooth = addedDevices?.any {
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+            } == true
+            if (hasBluetooth && EmberPlayerPreferences.isResumeOnBluetoothEnabled(applicationContext)) {
+                if (::player.isInitialized && player.playbackState == Player.STATE_READY && !player.isPlaying) {
+                    player.play()
+                }
+            }
+        }
+    }
 
     // Queue & Track State synchronized across app, notification, and lock screen
     val playlistQueue = mutableListOf<Track>()
@@ -92,6 +123,7 @@ class EmberPlaybackService : MediaSessionService() {
         fun onTrackChanged(track: Track?)
         fun onPlaybackStateChanged(isPlaying: Boolean, state: Int)
         fun onQueueChanged()
+        fun onPlaybackError(message: String) {}
     }
 
     private val listeners = mutableListOf<PlaybackChangeListener>()
@@ -108,6 +140,7 @@ class EmberPlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        YouTubeCipherSolver.init(applicationContext)
 
         createNotificationChannel()
 
@@ -117,12 +150,17 @@ class EmberPlaybackService : MediaSessionService() {
             .build()
 
         val httpDataSourceFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
-            .setUserAgent("com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip")
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(25000)
 
-        val defaultDataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(this, httpDataSourceFactory)
+        val chunkedHttpFactory = ChunkedDataSource.Factory(
+            upstreamFactory = httpDataSourceFactory,
+            chunkSizeBytes = ChunkedDataSource.DEFAULT_CHUNK_SIZE_BYTES,
+            customHeadersProvider = { uri -> StreamResolutionEngine.getHeadersForResolvedUrl(uri.toString()) }
+        )
+
+        val defaultDataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(this, chunkedHttpFactory)
         val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(defaultDataSourceFactory)
 
         player = ExoPlayer.Builder(this)
@@ -130,6 +168,10 @@ class EmberPlaybackService : MediaSessionService() {
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+
+        audioManagerRef = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        audioManagerRef?.registerAudioDeviceCallback(bluetoothDeviceCallback, null)
+        applyAudioPreferences()
 
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -169,10 +211,43 @@ class EmberPlaybackService : MediaSessionService() {
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 listeners.forEach { it.onPlaybackStateChanged(player.isPlaying, playbackState) }
+                if (playbackState == Player.STATE_READY) {
+                    applyLoudnessNormalization()
+                }
                 saveCurrentPlaybackState()
                 if (playbackState == Player.STATE_ENDED) {
                     val ct = currentTrack
                     if (ct != null) {
+                        val cutoffCheck = PlaybackCutoffGuard.evaluatePrematureEnd(
+                            positionMs = player.currentPosition,
+                            reportedDurationMs = player.duration,
+                            canonicalDurationMs = ct.durationSec * 1000L
+                        )
+                        val seedVid = ct.getResolvedVideoId().orEmpty()
+                        if (cutoffCheck.isPremature && cutoffRecoveredTrackId != ct.id && isNetworkAvailable()) {
+                            cutoffRecoveredTrackId = ct.id
+                            Log.w(TAG, "PlaybackCutoffGuard triggered at ${cutoffCheck.resumePositionMs}ms / ${cutoffCheck.canonicalDurationMs}ms for ${ct.title}; recovering stream")
+                            val curClient = com.example.ember.engine.PlayerClientCatalog.extractQueryParam(ct.audioUrl, "c")
+                            if (seedVid.isNotBlank() && curClient.isNotBlank()) {
+                                VisitorDataManager.markClientRefusedForTrack(seedVid, curClient)
+                            }
+                            if (seedVid.isNotBlank()) StreamResolutionEngine.invalidateVideoCache(seedVid)
+                            ct.audioUrl = ""
+                            serviceScope.launch {
+                                val resolved = EmberAudioEngine.resolveAudioStreamInfo(
+                                    ct,
+                                    excludeClients = if (seedVid.isNotBlank()) VisitorDataManager.getRefusedClientsForTrack(seedVid) else emptySet(),
+                                    forceRefresh = true,
+                                    preferHighBitrate = EmberPlayerPreferences.isPreferHighQuality(applicationContext)
+                                )
+                                if (resolved != null && resolved.url.isNotBlank() && currentTrack?.id == ct.id) {
+                                    startPlaybackWithItem(ct, startPositionMs = cutoffCheck.resumePositionMs)
+                                } else {
+                                    playNext()
+                                }
+                            }
+                            return
+                        }
                         val isLiked = dbManager.isTrackLiked(ct.id)
                         dbManager.recordEngagement(ct, 1.0f, isLiked = isLiked)
                     }
@@ -191,48 +266,78 @@ class EmberPlaybackService : MediaSessionService() {
                 }
             }
 
-            override fun onPlayerError(error: PlaybackException) {
-                Log.e(TAG, "ExoPlayer error on track $currentTrackIndex: ${error.message}")
-                val cur = currentTrack
-                if (cur != null) {
-                    val dlManager = com.example.ember.data.EmberDownloadManager.getInstance(this@EmberPlaybackService)
-                    val isOffline = cur.isDownloaded || dlManager.isDownloaded(cur.id) || (!cur.localAudioPath.isNullOrBlank() && File(cur.localAudioPath!!).exists())
-                    if (isOffline || !isNetworkAvailable()) {
-                        Log.w(TAG, "Offline error on ${cur.title}, auto-skipping to next")
-                        playNext()
-                        return
+            override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {
+                if (!EmberPlayerPreferences.isPauseOnMuteEnabled(applicationContext)) return
+                if (volume == 0 || muted) {
+                    if (player.isPlaying) {
+                        wasPausedByVolumeMute = true
+                        player.pause()
                     }
+                } else if (wasPausedByVolumeMute && !player.isPlaying) {
+                    wasPausedByVolumeMute = false
+                    player.play()
                 }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                Log.e(TAG, "ExoPlayer error (${error.errorCodeName}) on track $currentTrackIndex: ${error.message}")
+                val cur = currentTrack
+                if (cur == null) {
+                    listeners.forEach { it.onPlaybackError("Playback error occurred.") }
+                    return
+                }
+                val dlManager = com.example.ember.data.EmberDownloadManager.getInstance(this@EmberPlaybackService)
+                val isOffline = cur.isDownloaded || dlManager.isDownloaded(cur.id) || (!cur.localAudioPath.isNullOrBlank() && File(cur.localAudioPath!!).exists())
+                if (isOffline || !isNetworkAvailable()) {
+                    Log.w(TAG, "Offline error on ${cur.title}, auto-skipping to next")
+                    listeners.forEach { it.onPlaybackError("Offline track unavailable: ${cur.title}") }
+                    if (playlistQueue.size > 1) playNext()
+                    return
+                }
+
+                if (recoveryAttemptsForTrackId != cur.id) {
+                    recoveryAttemptsForTrackId = cur.id
+                    recoveryAttemptCount = 0
+                }
+                if (recoveryAttemptCount >= 2) {
+                    Log.e(TAG, "Recovery exhausted for ${cur.title}, notifying UI / skipping")
+                    listeners.forEach { it.onPlaybackError("Couldn't stream '${cur.title}'.") }
+                    if (playlistQueue.size > 1) playNext()
+                    return
+                }
+                recoveryAttemptCount++
+
+                val seedVid = cur.getResolvedVideoId().orEmpty()
+                val failedClient = com.example.ember.engine.PlayerClientCatalog.extractQueryParam(cur.audioUrl, "c")
+                if (seedVid.isNotBlank() && failedClient.isNotBlank()) {
+                    VisitorDataManager.markClientRefusedForTrack(seedVid, failedClient)
+                }
+                if (seedVid.isNotBlank()) {
+                    StreamResolutionEngine.invalidateVideoCache(seedVid)
+                }
+                cur.audioUrl = ""
+
+                val isRateLimited = (error.message?.contains("429") == true) ||
+                    (error.cause?.message?.contains("429") == true)
+                val resumePos = player.currentPosition.coerceAtLeast(0L)
+
                 serviceScope.launch {
-                    delay(500L)
-                    val seedVid = cur?.getResolvedVideoId()
-                    if (!seedVid.isNullOrBlank()) {
-                        val freshUrl = YouTubeMusicInnertubeEngine.resolveAudioStream(seedVid)
-                        if (freshUrl.isNotBlank() && freshUrl != cur?.audioUrl) {
-                            cur?.audioUrl = freshUrl
-                            startPlaybackWithItem(cur!!)
-                            return@launch
-                        }
+                    delay(if (isRateLimited) 1200L else 350L)
+                    val excluded = if (seedVid.isNotBlank()) VisitorDataManager.getRefusedClientsForTrack(seedVid) else emptySet()
+                    val recovered = EmberAudioEngine.resolveAudioStreamInfo(
+                        track = cur,
+                        excludeClients = excluded,
+                        forceRefresh = true,
+                        preferHighBitrate = EmberPlayerPreferences.isPreferHighQuality(applicationContext)
+                    )
+                    if (recovered != null && recovered.url.isNotBlank() && currentTrack?.id == cur.id) {
+                        Log.i(TAG, "Recovered stream via ${recovered.sourceEngine} for ${cur.title}")
+                        startPlaybackWithItem(cur, startPositionMs = resumePos)
+                        return@launch
                     }
-                    // Try alternative video resolution (e.g. audio / topic version matching website player.js handleYtError)
-                    if (cur != null) {
-                        try {
-                            val altVid = YouTubeMusicInnertubeEngine.resolveTrackToVideoId("${cur.title} audio", cur.artist)
-                            if (!altVid.isNullOrBlank() && altVid != seedVid) {
-                                cur.youtubeVideoId = altVid
-                                val altUrl = YouTubeMusicInnertubeEngine.resolveAudioStream(altVid)
-                                if (altUrl.isNotBlank()) {
-                                    cur.audioUrl = altUrl
-                                    Log.i(TAG, "Switched to alternative YouTube stream: ${cur.title} ($altVid)")
-                                    startPlaybackWithItem(cur)
-                                    return@launch
-                                }
-                            }
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Alternative stream lookup failed: ${e.message}")
-                        }
-                    }
-                    playNext()
+
+                    listeners.forEach { it.onPlaybackError("Unable to load '${cur.title}'.") }
+                    if (playlistQueue.size > 1) playNext()
                 }
             }
         })
@@ -614,24 +719,36 @@ class EmberPlaybackService : MediaSessionService() {
 
         if (!isNetworkAvailable()) {
             Log.w(TAG, "Cannot play online track '${track.title}' while offline")
+            listeners.forEach { it.onPlaybackError("No internet connection for '${track.title}'.") }
             return
+        }
+
+        if (recoveryAttemptsForTrackId != track.id) {
+            recoveryAttemptsForTrackId = track.id
+            recoveryAttemptCount = 0
         }
 
         val isPreview = track.audioUrl.isBlank() || EmberAudioEngine.isPreviewUrl(track.audioUrl)
         if (isPreview) {
             resolveAudioJob = serviceScope.launch {
                 acquireWakeLock()
-                try {
-                    val resolved = EmberAudioEngine.resolveAudioUrl(track)
-                    if (resolved.isNotBlank()) {
-                        track.audioUrl = resolved
-                    }
+                val resolvedStream = try {
+                    EmberAudioEngine.resolveAudioStreamInfo(
+                        track = track,
+                        preferHighBitrate = EmberPlayerPreferences.isPreferHighQuality(applicationContext)
+                    )
                 } finally {
                     releaseWakeLock()
                 }
                 withContext(Dispatchers.Main) {
                     if (currentTrack?.id == track.id) {
-                        startPlaybackWithItem(track)
+                        if (resolvedStream != null && resolvedStream.url.isNotBlank()) {
+                            track.audioUrl = resolvedStream.url
+                            startPlaybackWithItem(track)
+                        } else {
+                            listeners.forEach { it.onPlaybackError("Unable to load '${track.title}'.") }
+                            if (playlistQueue.size > 1) playNext()
+                        }
                     }
                 }
             }
@@ -640,7 +757,7 @@ class EmberPlaybackService : MediaSessionService() {
         }
     }
 
-    private fun startPlaybackWithItem(track: Track) {
+    private fun startPlaybackWithItem(track: Track, startPositionMs: Long = 0L) {
         val dlManager = com.example.ember.data.EmberDownloadManager.getInstance(this)
         if (!track.isDownloaded && dlManager.isDownloaded(track.id)) {
             val dl = dlManager.getDownloadedTrack(track.id)
@@ -654,16 +771,77 @@ class EmberPlaybackService : MediaSessionService() {
         val hasLocalFile = !track.localAudioPath.isNullOrBlank() && File(track.localAudioPath!!).exists()
         if (!hasLocalFile && track.audioUrl.isBlank()) {
             Log.e(TAG, "Cannot start playback: audioUrl is empty and no local file for ${track.title}")
+            listeners.forEach { it.onPlaybackError("Unable to load '${track.title}'.") }
             return
         }
         val mediaItem = buildMediaItem(track)
-        player.setMediaItem(mediaItem)
+        if (startPositionMs > 0L) {
+            player.setMediaItem(mediaItem, startPositionMs)
+        } else {
+            player.setMediaItem(mediaItem)
+        }
+        applyAudioPreferences()
         player.prepare()
         player.play()
 
         loadArtworkAsync(track)
         preResolveNextTrack(currentTrackIndex + 1)
         saveCurrentPlaybackState()
+    }
+
+    fun applyAudioPreferences() {
+        if (!::player.isInitialized) return
+        player.skipSilenceEnabled = EmberPlayerPreferences.isSkipSilenceEnabled(applicationContext)
+        player.setPlaybackSpeed(EmberPlayerPreferences.getPlaybackSpeed(applicationContext))
+        applyLoudnessNormalization()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun applyLoudnessNormalization() {
+        if (!::player.isInitialized) return
+        val sessionId = player.audioSessionId
+        if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId <= 0) return
+
+        val enabled = EmberPlayerPreferences.isAudioNormalizationEnabled(applicationContext)
+        if (!enabled) {
+            releaseLoudnessEnhancer()
+            return
+        }
+
+        val vid = currentTrack?.getResolvedVideoId().orEmpty()
+        val loudnessDb = if (vid.isNotBlank()) StreamResolutionEngine.getLatestMetadataForVideo(vid)?.loudnessDb else null
+        // YouTube returns track loudness relative to 0 LUFS/dB (negative values are louder than -14 LUFS).
+        // Target boost around -6 LUFS to balance quieter tracks safely, clamped to +/-800 mB.
+        val gainMb = if (loudnessDb != null) {
+            ((-6.0 - loudnessDb) * 100.0).toInt().coerceIn(-800, 800)
+        } else {
+            0
+        }
+
+        if (gainMb == 0) {
+            releaseLoudnessEnhancer()
+            return
+        }
+
+        try {
+            if (loudnessEnhancer == null) {
+                loudnessEnhancer = LoudnessEnhancer(sessionId)
+            }
+            loudnessEnhancer?.setTargetGain(gainMb)
+            loudnessEnhancer?.enabled = true
+        } catch (e: Exception) {
+            Log.w(TAG, "LoudnessEnhancer failed: ${e.message}")
+            releaseLoudnessEnhancer()
+        }
+    }
+
+    private fun releaseLoudnessEnhancer() {
+        try {
+            loudnessEnhancer?.release()
+        } catch (_: Throwable) {
+        } finally {
+            loudnessEnhancer = null
+        }
     }
 
     private fun buildMediaItem(track: Track): MediaItem {
@@ -874,6 +1052,8 @@ class EmberPlaybackService : MediaSessionService() {
         stopPositionPersistence()
         instance = null
         releaseWakeLock()
+        releaseLoudnessEnhancer()
+        runCatching { audioManagerRef?.unregisterAudioDeviceCallback(bluetoothDeviceCallback) }
         serviceScope.cancel()
         mediaSession?.run {
             player.release()

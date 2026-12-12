@@ -89,9 +89,7 @@
 
             android:layout_width="match_parent"
 
-            android:layout_height="match_parent"
-
-            android:layout_above="@+id/bottomNav">
+            android:layout_height="match_parent">
 
 
 
@@ -132,7 +130,7 @@
 
                     android:orientation="vertical"
 
-                    android:paddingBottom="96dp">
+                    android:paddingBottom="168dp">
 
 
 
@@ -1859,7 +1857,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:paddingBottom="96dp">
+                        android:paddingBottom="168dp">
 
                         <!-- 1. Header Bar matching real home bar exactly -->
                         <LinearLayout
@@ -2635,7 +2633,7 @@
 
                             android:paddingEnd="20dp"
 
-                            android:paddingBottom="96dp">
+                            android:paddingBottom="168dp">
 
 
 
@@ -3477,7 +3475,7 @@
 
                             android:orientation="vertical"
 
-                            android:paddingBottom="96dp">
+                            android:paddingBottom="168dp">
 
 
 
@@ -3981,6 +3979,10 @@
 
                         android:layout_height="match_parent"
 
+                        android:paddingBottom="168dp"
+
+                        android:clipToPadding="false"
+
                         android:overScrollMode="never"
 
                         android:visibility="gone" />
@@ -3996,6 +3998,10 @@
                         android:layout_width="match_parent"
 
                         android:layout_height="match_parent"
+
+                        android:paddingBottom="168dp"
+
+                        android:clipToPadding="false"
 
                         android:overScrollMode="never"
 
@@ -4017,7 +4023,7 @@
 
                         android:paddingEnd="10dp"
 
-                        android:paddingBottom="110dp"
+                        android:paddingBottom="168dp"
 
                         android:clipToPadding="false"
 
@@ -4041,7 +4047,7 @@
 
                         android:paddingEnd="10dp"
 
-                        android:paddingBottom="110dp"
+                        android:paddingBottom="168dp"
 
                         android:clipToPadding="false"
 
@@ -4624,7 +4630,7 @@
 
                         android:orientation="vertical"
 
-                        android:paddingBottom="96dp">
+                        android:paddingBottom="168dp">
 
 
 
@@ -5015,7 +5021,7 @@
                     android:layout_height="match_parent"
                     android:clipToPadding="false"
                     android:paddingTop="118dp"
-                    android:paddingBottom="96dp"
+                    android:paddingBottom="168dp"
                     android:overScrollMode="never"
                     android:descendantFocusability="blocksDescendants">
 
@@ -5023,8 +5029,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="130dp">
+                        android:paddingTop="6dp">
 
                         <!-- ========================================================= -->
                         <!-- 2. LOGGED IN USER PROFILE (SPOTIFY/JIOSAAVN VIP PASS)    -->
@@ -5034,14 +5039,15 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:paddingStart="18dp"
-                            android:paddingEnd="18dp"
                             android:visibility="gone">
 
                             <!-- Avatar & Identity Row -->
                             <LinearLayout
+                                android:id="@+id/layoutProfileIdentity"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginStart="18dp"
+                                android:layout_marginEnd="18dp"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal">
 
@@ -5089,7 +5095,8 @@
                                         android:layout_marginBottom="2dp"
                                         android:background="@drawable/profile_camera_btn_bg"
                                         android:clickable="true"
-                                        android:focusable="false">
+                                        android:contentDescription="Edit Profile Photo"
+                                        android:focusable="true">
 
                                         <ImageView
                                             android:layout_width="14dp"
@@ -5164,22 +5171,23 @@
                                         android:layout_marginTop="6dp"
                                         android:fontFamily="sans-serif"
                                         android:text="&quot;Music makes everything better 🎵&quot;"
-                                        android:textColor="#7A7A88"
+                                        android:textColor="#8A8A98"
                                         android:textSize="11.5sp"
                                         android:textStyle="italic" />
                                 </LinearLayout>
                             </LinearLayout>
 
-                            <!-- 3. Quick Stats Bento Card (3 Equal Columns with vertical dividers) -->
+                            <!-- 3. Quick Stats Bento Card (3 Equal Columns: Liked, Playlists, Downloaded) -->
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginStart="18dp"
                                 android:layout_marginTop="16dp"
+                                android:layout_marginEnd="18dp"
                                 android:background="@drawable/profile_stats_card_bg"
                                 android:baselineAligned="false"
-                                android:orientation="horizontal"
-                                android:paddingTop="14dp"
-                                android:paddingBottom="14dp">
+                                android:clipToOutline="true"
+                                android:orientation="horizontal">
 
                                 <!-- Col 1: Liked Songs -->
                                 <LinearLayout
@@ -5188,9 +5196,12 @@
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:clickable="true"
-                                    android:focusable="false"
+                                    android:focusable="true"
+                                    android:foreground="?attr/selectableItemBackground"
                                     android:gravity="center"
-                                    android:orientation="vertical">
+                                    android:orientation="vertical"
+                                    android:paddingTop="14dp"
+                                    android:paddingBottom="14dp">
 
                                     <ImageView
                                         android:layout_width="20dp"
@@ -5204,7 +5215,7 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="5dp"
                                         android:fontFamily="sans-serif-black"
-                                        android:text="247"
+                                        android:text="0"
                                         android:textColor="@color/white"
                                         android:textSize="19sp"
                                         android:textStyle="bold" />
@@ -5232,9 +5243,12 @@
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:clickable="true"
-                                    android:focusable="false"
+                                    android:focusable="true"
+                                    android:foreground="?attr/selectableItemBackground"
                                     android:gravity="center"
-                                    android:orientation="vertical">
+                                    android:orientation="vertical"
+                                    android:paddingTop="14dp"
+                                    android:paddingBottom="14dp">
 
                                     <ImageView
                                         android:layout_width="20dp"
@@ -5248,7 +5262,7 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="5dp"
                                         android:fontFamily="sans-serif-black"
-                                        android:text="12"
+                                        android:text="0"
                                         android:textColor="@color/white"
                                         android:textSize="19sp"
                                         android:textStyle="bold" />
@@ -5269,30 +5283,33 @@
                                     android:layout_gravity="center_vertical"
                                     android:background="#1F1D28" />
 
-                                <!-- Col 3: Listening Time -->
+                                <!-- Col 3: Downloaded -->
                                 <LinearLayout
-                                    android:id="@+id/cardMetricHistory"
+                                    android:id="@+id/cardMetricDownloads"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:clickable="true"
-                                    android:focusable="false"
+                                    android:focusable="true"
+                                    android:foreground="?attr/selectableItemBackground"
                                     android:gravity="center"
-                                    android:orientation="vertical">
+                                    android:orientation="vertical"
+                                    android:paddingTop="14dp"
+                                    android:paddingBottom="14dp">
 
                                     <ImageView
                                         android:layout_width="20dp"
                                         android:layout_height="20dp"
-                                        android:src="@drawable/ic_clock"
+                                        android:src="@drawable/ic_download_done"
                                         app:tint="#10B981" />
 
                                     <TextView
-                                        android:id="@+id/tvStatHistory"
+                                        android:id="@+id/tvStatDownloads"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="5dp"
                                         android:fontFamily="sans-serif-black"
-                                        android:text="48h+"
+                                        android:text="0"
                                         android:textColor="@color/white"
                                         android:textSize="19sp"
                                         android:textStyle="bold" />
@@ -5301,7 +5318,7 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
-                                        android:text="Listening Time"
+                                        android:text="Downloaded"
                                         android:textColor="#8E8E9B"
                                         android:textSize="11sp" />
                                 </LinearLayout>
@@ -5311,7 +5328,9 @@
                             <RelativeLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginStart="18dp"
                                 android:layout_marginTop="22dp"
+                                android:layout_marginEnd="18dp"
                                 android:layout_marginBottom="12dp">
 
                                 <TextView
@@ -5332,7 +5351,8 @@
                                     android:layout_alignParentEnd="true"
                                     android:layout_centerVertical="true"
                                     android:clickable="true"
-                                    android:focusable="false"
+                                    android:focusable="true"
+                                    android:foreground="?attr/selectableItemBackgroundBorderless"
                                     android:fontFamily="sans-serif-bold"
                                     android:padding="4dp"
                                     android:text="See All →"
@@ -5340,232 +5360,39 @@
                                     android:textSize="13sp" />
                             </RelativeLayout>
 
-                            <!-- Horizontal Playlists Cards -->
-                            <HorizontalScrollView
+                            <!-- Horizontal Playlists RecyclerView (Dynamic Covers + No Text Overlap) -->
+                            <androidx.recyclerview.widget.RecyclerView
+                                android:id="@+id/rvProfilePlaylists"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:clipToPadding="false"
                                 android:overScrollMode="never"
-                                android:scrollbars="none">
-
-                                <LinearLayout
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:orientation="horizontal">
-
-                                    <!-- Card 1: Liked Songs -->
-                                    <FrameLayout
-                                        android:id="@+id/cardProfileLikedSongs"
-                                        android:clipToOutline="true"
-                                        android:layout_width="120dp"
-                                        android:layout_height="146dp"
-                                        android:background="@drawable/bg_playlist_liked_card"
-                                        android:clickable="true"
-                                        android:focusable="false">
-
-                                        <!-- Glowing Neon Heart in Center -->
-                                        <ImageView
-                                            android:layout_width="48dp"
-                                            android:layout_height="48dp"
-                                            android:layout_gravity="center_horizontal"
-                                            android:layout_marginTop="24dp"
-                                            android:src="@drawable/ic_heart"
-                                            app:tint="#FF3B69" />
-
-                                        <!-- Bottom Row: Title + Song count and small Play button -->
-                                        <RelativeLayout
-                                            android:layout_width="match_parent"
-                                            android:layout_height="wrap_content"
-                                            android:layout_gravity="bottom"
-                                            android:paddingStart="10dp"
-                                            android:paddingEnd="10dp"
-                                            android:paddingBottom="10dp">
-
-                                            <TextView
-                                                android:id="@+id/tvProfileLikedTitle"
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:layout_alignParentStart="true"
-                                                android:fontFamily="sans-serif-bold"
-                                                android:text="Liked Songs"
-                                                android:textColor="@color/white"
-                                                android:textSize="13sp" />
-
-                                            <TextView
-                                                android:id="@+id/tvProfileLikedSubtitle"
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:layout_below="@+id/tvProfileLikedTitle"
-                                                android:layout_marginTop="1dp"
-                                                android:text="247 Songs"
-                                                android:textColor="#9E9EA8"
-                                                android:textSize="11sp" />
-
-                                            <FrameLayout
-                                                android:layout_width="26dp"
-                                                android:layout_height="26dp"
-                                                android:layout_alignParentEnd="true"
-                                                android:layout_centerVertical="true"
-                                                android:background="@drawable/circle_translucent_play_bg">
-
-                                                <ImageView
-                                                    android:layout_width="12dp"
-                                                    android:layout_height="12dp"
-                                                    android:layout_gravity="center"
-                                                    android:layout_marginStart="1dp"
-                                                    android:src="@drawable/ic_play"
-                                                    app:tint="@color/white" />
-                                            </FrameLayout>
-                                        </RelativeLayout>
-                                    </FrameLayout>
-
-                                    <!-- Card 2: Chill Vibes -->
-                                    <FrameLayout
-                                        android:id="@+id/cardProfileChillVibes"
-                                        android:clipToOutline="true"
-                                        android:layout_width="120dp"
-                                        android:layout_height="146dp"
-                                        android:layout_marginStart="12dp"
-                                        android:background="@drawable/bg_playlist_chill_card"
-                                        android:clickable="true"
-                                        android:focusable="false">
-
-                                        <ImageView
-                                            android:layout_width="match_parent"
-                                            android:layout_height="match_parent"
-                                            android:scaleType="centerCrop"
-                                            android:src="@drawable/ic_art_chill_vibes" />
-
-                                        <RelativeLayout
-                                            android:layout_width="match_parent"
-                                            android:layout_height="wrap_content"
-                                            android:layout_gravity="bottom"
-                                            android:paddingStart="10dp"
-                                            android:paddingEnd="10dp"
-                                            android:paddingBottom="10dp">
-
-                                            <TextView
-                                                android:id="@+id/tvProfileChillTitle"
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:layout_alignParentStart="true"
-                                                android:fontFamily="sans-serif-bold"
-                                                android:text="Chill Vibes"
-                                                android:textColor="@color/white"
-                                                android:textSize="13sp" />
-
-                                            <TextView
-                                                android:id="@+id/tvProfileChillSubtitle"
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:layout_below="@+id/tvProfileChillTitle"
-                                                android:layout_marginTop="1dp"
-                                                android:text="89 Songs"
-                                                android:textColor="#9E9EA8"
-                                                android:textSize="11sp" />
-
-                                            <FrameLayout
-                                                android:layout_width="26dp"
-                                                android:layout_height="26dp"
-                                                android:layout_alignParentEnd="true"
-                                                android:layout_centerVertical="true"
-                                                android:background="@drawable/circle_translucent_play_bg">
-
-                                                <ImageView
-                                                    android:layout_width="12dp"
-                                                    android:layout_height="12dp"
-                                                    android:layout_gravity="center"
-                                                    android:layout_marginStart="1dp"
-                                                    android:src="@drawable/ic_play"
-                                                    app:tint="@color/white" />
-                                            </FrameLayout>
-                                        </RelativeLayout>
-                                    </FrameLayout>
-
-                                    <!-- Card 3: Workout -->
-                                    <FrameLayout
-                                        android:id="@+id/cardProfileWorkout"
-                                        android:clipToOutline="true"
-                                        android:layout_width="120dp"
-                                        android:layout_height="146dp"
-                                        android:layout_marginStart="12dp"
-                                        android:background="@drawable/bg_playlist_workout_card"
-                                        android:clickable="true"
-                                        android:focusable="false">
-
-                                        <ImageView
-                                            android:layout_width="match_parent"
-                                            android:layout_height="match_parent"
-                                            android:scaleType="centerCrop"
-                                            android:src="@drawable/ic_art_workout" />
-
-                                        <RelativeLayout
-                                            android:layout_width="match_parent"
-                                            android:layout_height="wrap_content"
-                                            android:layout_gravity="bottom"
-                                            android:paddingStart="10dp"
-                                            android:paddingEnd="10dp"
-                                            android:paddingBottom="10dp">
-
-                                            <TextView
-                                                android:id="@+id/tvProfileWorkoutTitle"
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:layout_alignParentStart="true"
-                                                android:fontFamily="sans-serif-bold"
-                                                android:text="Workout"
-                                                android:textColor="@color/white"
-                                                android:textSize="13sp" />
-
-                                            <TextView
-                                                android:id="@+id/tvProfileWorkoutSubtitle"
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:layout_below="@+id/tvProfileWorkoutTitle"
-                                                android:layout_marginTop="1dp"
-                                                android:text="72 Songs"
-                                                android:textColor="#9E9EA8"
-                                                android:textSize="11sp" />
-
-                                            <FrameLayout
-                                                android:layout_width="26dp"
-                                                android:layout_height="26dp"
-                                                android:layout_alignParentEnd="true"
-                                                android:layout_centerVertical="true"
-                                                android:background="@drawable/circle_translucent_play_bg">
-
-                                                <ImageView
-                                                    android:layout_width="12dp"
-                                                    android:layout_height="12dp"
-                                                    android:layout_gravity="center"
-                                                    android:layout_marginStart="1dp"
-                                                    android:src="@drawable/ic_play"
-                                                    app:tint="@color/white" />
-                                            </FrameLayout>
-                                        </RelativeLayout>
-                                    </FrameLayout>
-                                </LinearLayout>
-                            </HorizontalScrollView>
+                                android:paddingStart="18dp"
+                                android:paddingEnd="6dp" />
 
                             <!-- 5. "Your Activity" Card (Music Journey Card) -->
                             <FrameLayout
                                 android:id="@+id/cardYourActivity"
-                                android:clipChildren="true"
-                                android:clipToOutline="true"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginStart="18dp"
                                 android:layout_marginTop="20dp"
+                                android:layout_marginEnd="18dp"
                                 android:background="@drawable/profile_activity_card_bg"
                                 android:clickable="true"
-                                android:focusable="false">
+                                android:clipChildren="true"
+                                android:clipToOutline="true"
+                                android:focusable="true"
+                                android:foreground="?attr/selectableItemBackground">
 
                                 <!-- Decorative Peeking Vinyl Record on the right -->
                                 <ImageView
                                     android:layout_width="140dp"
                                     android:layout_height="140dp"
                                     android:layout_gravity="end|bottom"
-                                    android:layout_marginEnd="-24dp"
-                                    android:layout_marginBottom="-16dp"
+                                    android:layout_marginEnd="-30dp"
+                                    android:layout_marginBottom="-22dp"
+                                    android:alpha="0.52"
                                     android:importantForAccessibility="no"
                                     android:src="@drawable/ic_profile_activity_vinyl" />
 
@@ -5770,21 +5597,25 @@
                                 </LinearLayout>
                             </FrameLayout>
 
-                            <!-- 6. Account & App Settings Menu List (Single unified sleek card container) -->
+                            <!-- 6. Account & Audio Settings Menu List (Single unified sleek card container) -->
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginStart="18dp"
                                 android:layout_marginTop="20dp"
+                                android:layout_marginEnd="18dp"
                                 android:background="@drawable/profile_menu_container_bg"
+                                android:clipToOutline="true"
                                 android:orientation="vertical">
 
                                 <!-- Row 1: Edit Profile -->
                                 <RelativeLayout
                                     android:id="@+id/layoutMenuEditProfile"
                                     android:layout_width="match_parent"
-                                    android:layout_height="56dp"
+                                    android:layout_height="60dp"
                                     android:clickable="true"
-                                    android:focusable="false"
+                                    android:focusable="true"
+                                    android:foreground="?attr/selectableItemBackground"
                                     android:paddingStart="16dp"
                                     android:paddingEnd="16dp">
 
@@ -5797,18 +5628,37 @@
                                         android:src="@drawable/ic_profile"
                                         app:tint="#B0B0C0" />
 
-                                    <TextView
-                                        android:layout_width="wrap_content"
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_centerVertical="true"
                                         android:layout_marginStart="14dp"
+                                        android:layout_marginEnd="12dp"
+                                        android:layout_toStartOf="@+id/ivChevronEditProfile"
                                         android:layout_toEndOf="@+id/ivIconEditProfile"
-                                        android:fontFamily="sans-serif-medium"
-                                        android:text="Edit Profile"
-                                        android:textColor="@color/white"
-                                        android:textSize="15sp" />
+                                        android:orientation="vertical">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:fontFamily="sans-serif-medium"
+                                            android:text="Edit Profile"
+                                            android:textColor="@color/white"
+                                            android:textSize="15sp" />
+
+                                        <TextView
+                                            android:id="@+id/tvProfileMenuEditSubtitle"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:ellipsize="end"
+                                            android:maxLines="1"
+                                            android:text="Name, photo &amp; sound persona"
+                                            android:textColor="#8E8E9B"
+                                            android:textSize="11.5sp" />
+                                    </LinearLayout>
 
                                     <ImageView
+                                        android:id="@+id/ivChevronEditProfile"
                                         android:layout_width="16dp"
                                         android:layout_height="16dp"
                                         android:layout_alignParentEnd="true"
@@ -5824,37 +5674,57 @@
                                     android:layout_marginStart="52dp"
                                     android:background="#1C1A24" />
 
-                                <!-- Row 2: App Settings -->
+                                <!-- Row 2: Audio & Equalizer (Live Bitrate + EQ Preset) -->
                                 <RelativeLayout
-                                    android:id="@+id/layoutMenuAppSettings"
+                                    android:id="@+id/layoutMenuAudioSettings"
                                     android:layout_width="match_parent"
-                                    android:layout_height="56dp"
+                                    android:layout_height="60dp"
                                     android:clickable="true"
-                                    android:focusable="false"
+                                    android:focusable="true"
+                                    android:foreground="?attr/selectableItemBackground"
                                     android:paddingStart="16dp"
                                     android:paddingEnd="16dp">
 
                                     <ImageView
-                                        android:id="@+id/ivIconAppSettings"
+                                        android:id="@+id/ivIconAudioSettings"
                                         android:layout_width="22dp"
                                         android:layout_height="22dp"
                                         android:layout_alignParentStart="true"
                                         android:layout_centerVertical="true"
-                                        android:src="@drawable/ic_settings"
+                                        android:src="@drawable/ic_equalizer"
                                         app:tint="#B0B0C0" />
 
-                                    <TextView
-                                        android:layout_width="wrap_content"
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_centerVertical="true"
                                         android:layout_marginStart="14dp"
-                                        android:layout_toEndOf="@+id/ivIconAppSettings"
-                                        android:fontFamily="sans-serif-medium"
-                                        android:text="App Settings"
-                                        android:textColor="@color/white"
-                                        android:textSize="15sp" />
+                                        android:layout_marginEnd="12dp"
+                                        android:layout_toStartOf="@+id/ivChevronAudioSettings"
+                                        android:layout_toEndOf="@+id/ivIconAudioSettings"
+                                        android:orientation="vertical">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:fontFamily="sans-serif-medium"
+                                            android:text="Audio &amp; Equalizer"
+                                            android:textColor="@color/white"
+                                            android:textSize="15sp" />
+
+                                        <TextView
+                                            android:id="@+id/tvProfileMenuAudioSubtitle"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:ellipsize="end"
+                                            android:maxLines="1"
+                                            android:text="320 kbps • Deep Bass Boost (+6dB)"
+                                            android:textColor="#8E8E9B"
+                                            android:textSize="11.5sp" />
+                                    </LinearLayout>
 
                                     <ImageView
+                                        android:id="@+id/ivChevronAudioSettings"
                                         android:layout_width="16dp"
                                         android:layout_height="16dp"
                                         android:layout_alignParentEnd="true"
@@ -5870,13 +5740,14 @@
                                     android:layout_marginStart="52dp"
                                     android:background="#1C1A24" />
 
-                                <!-- Row 2.5: App Updates -->
+                                <!-- Row 3: App Updates -->
                                 <RelativeLayout
                                     android:id="@+id/layoutMenuUpdates"
                                     android:layout_width="match_parent"
-                                    android:layout_height="56dp"
+                                    android:layout_height="60dp"
                                     android:clickable="true"
-                                    android:focusable="false"
+                                    android:focusable="true"
+                                    android:foreground="?attr/selectableItemBackground"
                                     android:paddingStart="16dp"
                                     android:paddingEnd="16dp">
 
@@ -5890,10 +5761,12 @@
                                         app:tint="#B0B0C0" />
 
                                     <LinearLayout
-                                        android:layout_width="wrap_content"
+                                        android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_centerVertical="true"
                                         android:layout_marginStart="14dp"
+                                        android:layout_marginEnd="12dp"
+                                        android:layout_toStartOf="@+id/ivChevronAppUpdates"
                                         android:layout_toEndOf="@+id/ivIconAppUpdates"
                                         android:orientation="vertical">
 
@@ -5909,12 +5782,15 @@
                                             android:id="@+id/tvProfileMenuUpdateBadge"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
+                                            android:ellipsize="end"
+                                            android:maxLines="1"
                                             android:text="Version 2.4.6 • Tap to check"
                                             android:textColor="#8E8E9B"
                                             android:textSize="11.5sp" />
                                     </LinearLayout>
 
                                     <ImageView
+                                        android:id="@+id/ivChevronAppUpdates"
                                         android:layout_width="16dp"
                                         android:layout_height="16dp"
                                         android:layout_alignParentEnd="true"
@@ -5930,13 +5806,14 @@
                                     android:layout_marginStart="52dp"
                                     android:background="#1C1A24" />
 
-                                <!-- Row 3: Privacy & Security -->
+                                <!-- Row 4: Privacy & Security -->
                                 <RelativeLayout
                                     android:id="@+id/layoutMenuPrivacy"
                                     android:layout_width="match_parent"
                                     android:layout_height="56dp"
                                     android:clickable="true"
-                                    android:focusable="false"
+                                    android:focusable="true"
+                                    android:foreground="?attr/selectableItemBackground"
                                     android:paddingStart="16dp"
                                     android:paddingEnd="16dp">
 
@@ -5976,13 +5853,14 @@
                                     android:layout_marginStart="52dp"
                                     android:background="#1C1A24" />
 
-                                <!-- Row 4: Help & Support -->
+                                <!-- Row 5: Help & Support -->
                                 <RelativeLayout
                                     android:id="@+id/layoutMenuHelp"
                                     android:layout_width="match_parent"
                                     android:layout_height="56dp"
                                     android:clickable="true"
-                                    android:focusable="false"
+                                    android:focusable="true"
+                                    android:foreground="?attr/selectableItemBackground"
                                     android:paddingStart="16dp"
                                     android:paddingEnd="16dp">
 
@@ -6014,52 +5892,39 @@
                                         android:src="@drawable/ic_chevron_right"
                                         app:tint="#606070" />
                                 </RelativeLayout>
+                            </LinearLayout>
 
-                                <!-- Divider -->
-                                <View
-                                    android:layout_width="match_parent"
-                                    android:layout_height="1dp"
-                                    android:layout_marginStart="52dp"
-                                    android:background="#1C1A24" />
+                            <!-- Separated Destructive Card: Log Out -->
+                            <LinearLayout
+                                android:id="@+id/btnSignOut"
+                                android:layout_width="match_parent"
+                                android:layout_height="52dp"
+                                android:layout_marginStart="18dp"
+                                android:layout_marginTop="14dp"
+                                android:layout_marginEnd="18dp"
+                                android:background="@drawable/profile_logout_card_bg"
+                                android:clickable="true"
+                                android:clipToOutline="true"
+                                android:focusable="true"
+                                android:foreground="?attr/selectableItemBackground"
+                                android:gravity="center"
+                                android:orientation="horizontal">
 
-                                <!-- Row 5: Log Out (RED) -->
-                                <RelativeLayout
-                                    android:id="@+id/btnSignOut"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="56dp"
-                                    android:clickable="true"
-                                    android:focusable="false"
-                                    android:paddingStart="16dp"
-                                    android:paddingEnd="16dp">
+                                <ImageView
+                                    android:id="@+id/ivIconLogout"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:src="@drawable/ic_logout"
+                                    app:tint="#FF453A" />
 
-                                    <ImageView
-                                        android:id="@+id/ivIconLogout"
-                                        android:layout_width="22dp"
-                                        android:layout_height="22dp"
-                                        android:layout_alignParentStart="true"
-                                        android:layout_centerVertical="true"
-                                        android:src="@drawable/ic_logout"
-                                        app:tint="#FF453A" />
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_centerVertical="true"
-                                        android:layout_marginStart="14dp"
-                                        android:layout_toEndOf="@+id/ivIconLogout"
-                                        android:fontFamily="sans-serif-bold"
-                                        android:text="Log Out"
-                                        android:textColor="#FF453A"
-                                        android:textSize="15sp" />
-
-                                    <ImageView
-                                        android:layout_width="16dp"
-                                        android:layout_height="16dp"
-                                        android:layout_alignParentEnd="true"
-                                        android:layout_centerVertical="true"
-                                        android:src="@drawable/ic_chevron_right"
-                                        app:tint="#803030" />
-                                </RelativeLayout>
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="10dp"
+                                    android:fontFamily="sans-serif-bold"
+                                    android:text="Log Out"
+                                    android:textColor="#FF453A"
+                                    android:textSize="15sp" />
                             </LinearLayout>
 
                             <!-- Creator Credit & Studio Edition below Log Out -->
@@ -6304,10 +6169,10 @@
                             </LinearLayout>
                         </LinearLayout>
 
-                        <!-- Section 8 spacer -->
+                        <!-- Section 8 bottom breathing room -->
                         <View
                             android:layout_width="match_parent"
-                            android:layout_height="24dp" />
+                            android:layout_height="12dp" />
                     </LinearLayout>
             </androidx.core.widget.NestedScrollView>
 
@@ -6322,53 +6187,19 @@
                     android:paddingStart="20dp"
                     android:paddingTop="68dp"
                     android:paddingEnd="20dp"
-                    android:paddingBottom="12dp">
+                    android:paddingBottom="10dp">
 
-                    <LinearLayout
+                    <TextView
+                        android:id="@+id/tvProfileHeaderTitle"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
-
-                            <TextView
-                                android:id="@+id/tvProfileHeaderLogo"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:fontFamily="sans-serif-black"
-                                android:includeFontPadding="false"
-                                android:letterSpacing="0.08"
-                                android:text="@string/header_ember_logo"
-                                android:textColor="@color/white"
-                                android:textSize="24sp"
-                                android:textStyle="bold" />
-
-                            <ImageView
-                                android:layout_width="22dp"
-                                android:layout_height="14dp"
-                                android:layout_marginStart="8dp"
-                                android:src="@drawable/ic_ember_waveform_mark"
-                                android:contentDescription="EMBER Logo Mark" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/tvProfileHeaderTagline"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:includeFontPadding="false"
-                            android:letterSpacing="0.16"
-                            android:text="MUSIC FOR EVERY MOOD"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="9sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:text="Profile"
+                        android:textColor="@color/text_primary"
+                        android:textSize="26sp"
+                        android:textStyle="bold" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -6383,7 +6214,8 @@
                             android:layout_marginEnd="10dp"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             android:clickable="true"
-                            android:focusable="false"
+                            android:contentDescription="Notifications"
+                            android:focusable="true"
                             android:padding="8dp"
                             android:src="@drawable/ic_bell"
                             app:tint="@color/text_secondary" />
@@ -6394,7 +6226,8 @@
                             android:layout_height="38dp"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             android:clickable="true"
-                            android:focusable="false"
+                            android:contentDescription="App Settings"
+                            android:focusable="true"
                             android:padding="8.5dp"
                             android:src="@drawable/ic_settings"
                             app:tint="@color/text_secondary" />
@@ -6917,322 +6750,148 @@
 
 
         <!-- ========================================================= -->
-
-        <!-- 6. BOTTOM NAVIGATION BAR (TACTILE 4 TABS)                 -->
-
+        <!-- 6. FLOATING PILL BOTTOM NAVIGATION BAR (4 ICON TABS)      -->
         <!-- ========================================================= -->
 
-        <LinearLayout
-
+        <com.google.android.material.card.MaterialCardView
             android:id="@+id/bottomNav"
-
             android:layout_width="match_parent"
-
-            android:layout_height="64dp"
-
+            android:layout_height="60dp"
             android:layout_alignParentBottom="true"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="24dp"
+            android:clickable="true"
+            android:focusable="true"
+            app:cardBackgroundColor="#FF161619"
+            app:cardCornerRadius="30dp"
+            app:cardElevation="16dp"
+            app:strokeColor="#24FFFFFF"
+            app:strokeWidth="1dp">
 
-            android:background="@drawable/bottom_nav_bg"
-
-            android:orientation="horizontal">
-
-
-
-            <!-- Tab 1: Home -->
-
-            <LinearLayout
-
-                android:id="@+id/navHome"
-
-                android:layout_width="0dp"
-
+            <FrameLayout
+                android:id="@+id/bottomNavInner"
+                android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:background="@drawable/bottom_nav_bg"
+                android:padding="5dp">
 
-                android:layout_weight="1"
-
-                android:background="?attr/selectableItemBackgroundBorderless"
-
-                android:clickable="true"
-
-                android:focusable="true"
-
-                android:gravity="center"
-
-                android:orientation="vertical">
-
-
-
-                <ImageView
-
-                    android:id="@+id/ivNavHome"
-
-                    android:layout_width="22dp"
-
-                    android:layout_height="22dp"
-
-                    android:src="@drawable/ic_home"
-
-                    app:tint="@color/accent_primary" />
-
-
-
-                <TextView
-
-                    android:id="@+id/tvNavHome"
-
-                    android:layout_width="wrap_content"
-
-                    android:layout_height="wrap_content"
-
-                    android:layout_marginTop="2dp"
-
-                    android:text="Home"
-
-                    android:textColor="@color/accent_primary"
-
-                    android:textSize="11sp"
-
-                    android:textStyle="bold" />
-
-
-
+                <!-- Sliding Active Pill Highlight -->
                 <View
-
-                    android:id="@+id/indicatorHome"
-
-                    android:layout_width="16dp"
-
-                    android:layout_height="2.5dp"
-
-                    android:layout_marginTop="3dp"
-
-                    android:background="@drawable/nav_indicator_pill" />
-
-            </LinearLayout>
-
-
-
-            <!-- Tab 2: Search -->
-
-            <LinearLayout
-
-                android:id="@+id/navSearch"
-
-                android:layout_width="0dp"
-
-                android:layout_height="match_parent"
-
-                android:layout_weight="1"
-
-                android:background="?attr/selectableItemBackgroundBorderless"
-
-                android:clickable="true"
-
-                android:focusable="true"
-
-                android:gravity="center"
-
-                android:orientation="vertical">
-
-
-
-                <ImageView
-
-                    android:id="@+id/ivNavSearch"
-
-                    android:layout_width="22dp"
-
-                    android:layout_height="22dp"
-
-                    android:src="@drawable/ic_search"
-
-                    app:tint="@color/text_secondary" />
-
-
-
-                <TextView
-
-                    android:id="@+id/tvNavSearch"
-
-                    android:layout_width="wrap_content"
-
-                    android:layout_height="wrap_content"
-
-                    android:layout_marginTop="2dp"
-
-                    android:text="Search"
-
-                    android:textColor="@color/text_secondary"
-
-                    android:textSize="11sp" />
-
-
-
-                <View
-
-                    android:id="@+id/indicatorSearch"
-
-                    android:layout_width="16dp"
-
-                    android:layout_height="2.5dp"
-
-                    android:layout_marginTop="3dp"
-
-                    android:visibility="invisible"
-
-                    android:background="@drawable/nav_indicator_pill" />
-
-            </LinearLayout>
-
-
-
-            <!-- Tab 3: Your Library -->
-
-            <LinearLayout
-
-                android:id="@+id/navLibrary"
-
-                android:layout_width="0dp"
-
-                android:layout_height="match_parent"
-
-                android:layout_weight="1"
-
-                android:background="?attr/selectableItemBackgroundBorderless"
-
-                android:clickable="true"
-
-                android:focusable="true"
-
-                android:gravity="center"
-
-                android:orientation="vertical">
-
-
-
-                <ImageView
-
-                    android:id="@+id/ivNavLibrary"
-
-                    android:layout_width="22dp"
-
-                    android:layout_height="22dp"
-
-                    android:src="@drawable/ic_library"
-
-                    app:tint="@color/text_secondary" />
-
-
-
-                <TextView
-
-                    android:id="@+id/tvNavLibrary"
-
-                    android:layout_width="wrap_content"
-
-                    android:layout_height="wrap_content"
-
-                    android:layout_marginTop="2dp"
-
-                    android:text="Library"
-
-                    android:textColor="@color/text_secondary"
-
-                    android:textSize="11sp" />
-
-
-
-                <View
-
-                    android:id="@+id/indicatorLibrary"
-
-                    android:layout_width="16dp"
-
-                    android:layout_height="2.5dp"
-
-                    android:layout_marginTop="3dp"
-
-                    android:visibility="invisible"
-
-                    android:background="@drawable/nav_indicator_pill" />
-
-            </LinearLayout>
-
-
-
-            <!-- Tab 4: Profile -->
-
-            <LinearLayout
-
-                android:id="@+id/navProfile"
-
-                android:layout_width="0dp"
-
-                android:layout_height="match_parent"
-
-                android:layout_weight="1"
-
-                android:background="?attr/selectableItemBackgroundBorderless"
-
-                android:clickable="true"
-
-                android:focusable="true"
-
-                android:gravity="center"
-
-                android:orientation="vertical">
-
-
-
-                <ImageView
-
-                    android:id="@+id/ivNavProfile"
-
-                    android:layout_width="22dp"
-
-                    android:layout_height="22dp"
-
-                    android:src="@drawable/ic_profile"
-
-                    app:tint="@color/text_secondary" />
-
-
-
-                <TextView
-
-                    android:id="@+id/tvNavProfile"
-
-                    android:layout_width="wrap_content"
-
-                    android:layout_height="wrap_content"
-
-                    android:layout_marginTop="2dp"
-
-                    android:text="Profile"
-
-                    android:textColor="@color/text_secondary"
-
-                    android:textSize="11sp" />
-
-
-
-                <View
-
-                    android:id="@+id/indicatorProfile"
-
-                    android:layout_width="16dp"
-
-                    android:layout_height="2.5dp"
-
-                    android:layout_marginTop="3dp"
-
-                    android:visibility="invisible"
-
-                    android:background="@drawable/nav_indicator_pill" />
-
-            </LinearLayout>
-
-        </LinearLayout>
+                    android:id="@+id/viewNavActivePill"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bottom_nav_active_pill_bg" />
+
+                <!-- 4 Icon Tabs -->
+                <LinearLayout
+                    android:id="@+id/layoutBottomNavTabs"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal">
+
+                    <!-- Tab 1: Home -->
+                    <FrameLayout
+                        android:id="@+id/navHome"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bottom_nav_item_ripple"
+                        android:clickable="true"
+                        android:contentDescription="Home"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:id="@+id/ivNavHome"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_nav_home_active"
+                            app:tint="#FFFFFF" />
+                    </FrameLayout>
+
+                    <!-- Tab 2: Search -->
+                    <FrameLayout
+                        android:id="@+id/navSearch"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bottom_nav_item_ripple"
+                        android:clickable="true"
+                        android:contentDescription="Search"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:id="@+id/ivNavSearch"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_nav_search"
+                            app:tint="#E0E0E8" />
+                    </FrameLayout>
+
+                    <!-- Tab 3: Library -->
+                    <FrameLayout
+                        android:id="@+id/navLibrary"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bottom_nav_item_ripple"
+                        android:clickable="true"
+                        android:contentDescription="Library"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:id="@+id/ivNavLibrary"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_nav_library"
+                            app:tint="#E0E0E8" />
+                    </FrameLayout>
+
+                    <!-- Tab 4: Profile -->
+                    <FrameLayout
+                        android:id="@+id/navProfile"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bottom_nav_item_ripple"
+                        android:clickable="true"
+                        android:contentDescription="Profile"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:id="@+id/ivNavProfile"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_nav_profile"
+                            app:tint="#E0E0E8" />
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/layoutNavProfileAvatar"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="center"
+                            android:visibility="gone"
+                            app:cardBackgroundColor="#1E1E24"
+                            app:cardCornerRadius="13dp"
+                            app:cardElevation="0dp"
+                            app:strokeColor="#66FFFFFF"
+                            app:strokeWidth="1dp">
+
+                            <ImageView
+                                android:id="@+id/ivNavProfileAvatar"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:scaleType="centerCrop" />
+                        </com.google.android.material.card.MaterialCardView>
+                    </FrameLayout>
+
+                </LinearLayout>
+            </FrameLayout>
+        </com.google.android.material.card.MaterialCardView>
 
     </RelativeLayout>
 

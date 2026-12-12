@@ -200,6 +200,10 @@ import com.example.ember.adapter.PlaylistCardAdapter
 
 import com.example.ember.adapter.PlaylistDetailTrackAdapter
 
+import com.example.ember.adapter.ProfilePlaylistCardAdapter
+
+import com.example.ember.adapter.ProfilePlaylistItem
+
 import com.example.ember.adapter.RecentSearchesAdapter
 
 import com.example.ember.adapter.SearchSuggestionsAdapter
@@ -319,29 +323,25 @@ class MainActivity : AppCompatActivity() {
 
     // UI - Bottom Nav
 
-    private lateinit var navHome: LinearLayout
+    private lateinit var navHome: FrameLayout
 
-    private lateinit var navSearch: LinearLayout
+    private lateinit var navSearch: FrameLayout
 
-    private lateinit var navLibrary: LinearLayout
+    private lateinit var navLibrary: FrameLayout
 
-    private lateinit var navProfile: LinearLayout
+    private lateinit var navProfile: FrameLayout
 
     private lateinit var ivNavHome: ImageView
 
-    private lateinit var tvNavHome: TextView
-
     private lateinit var ivNavSearch: ImageView
-
-    private lateinit var tvNavSearch: TextView
 
     private lateinit var ivNavLibrary: ImageView
 
-    private lateinit var tvNavLibrary: TextView
-
     private lateinit var ivNavProfile: ImageView
 
-    private lateinit var tvNavProfile: TextView
+    private lateinit var layoutNavProfileAvatar: MaterialCardView
+
+    private lateinit var ivNavProfileAvatar: ImageView
 
 
 
@@ -693,13 +693,21 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvStatLikes: TextView
 
-    private lateinit var tvStatHistory: TextView
+    private lateinit var tvStatDownloads: TextView
 
     private lateinit var cardMetricLikes: LinearLayout
 
     private lateinit var cardMetricPlaylists: LinearLayout
 
-    private lateinit var cardMetricHistory: LinearLayout
+    private lateinit var cardMetricDownloads: LinearLayout
+
+    private lateinit var rvProfilePlaylists: RecyclerView
+
+    private lateinit var profilePlaylistAdapter: ProfilePlaylistCardAdapter
+
+    private var tvProfileMenuAudioSubtitle: TextView? = null
+
+    private var tvProfileMenuEditSubtitle: TextView? = null
 
     private lateinit var pillBitrate160: TextView
 
@@ -1029,15 +1037,11 @@ class MainActivity : AppCompatActivity() {
 
     // Navigation & Shell Insets
 
-    private lateinit var bottomNav: LinearLayout
+    private lateinit var bottomNav: MaterialCardView
 
-    private lateinit var indicatorHome: View
+    private lateinit var layoutBottomNavTabs: LinearLayout
 
-    private lateinit var indicatorSearch: View
-
-    private lateinit var indicatorLibrary: View
-
-    private lateinit var indicatorProfile: View
+    private lateinit var viewNavActivePill: View
 
     private lateinit var headerHomeBar: View
 
@@ -1253,6 +1257,19 @@ class MainActivity : AppCompatActivity() {
 
                     }
 
+                    val activeVid = currentTrack?.getResolvedVideoId().orEmpty()
+                    if (activeVid.isNotBlank() && com.example.ember.data.EmberPlayerPreferences.isSponsorBlockEnabled(this@MainActivity)) {
+                        val skipSeg = com.example.ember.engine.SponsorBlockManager.checkActiveSegment(activeVid, current)
+                        if (skipSeg != null) {
+                            p.seekTo(skipSeg.endMs)
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Skipped ${skipSeg.readableLabel()} (SponsorBlock)",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+
 
 
                     // Update in-card live lyrics highlighting
@@ -1351,6 +1368,13 @@ class MainActivity : AppCompatActivity() {
 
         super.onCreate(savedInstanceState)
 
+        coil.Coil.setImageLoader(
+            coil.ImageLoader.Builder(applicationContext)
+                .components { add(com.example.ember.util.YouTubeThumbnailInterceptor()) }
+                .crossfade(true)
+                .build()
+        )
+
         setContentView(R.layout.activity_main)
 
 
@@ -1432,6 +1456,10 @@ class MainActivity : AppCompatActivity() {
 
         // Bottom Nav
 
+        layoutBottomNavTabs = findViewById(R.id.layoutBottomNavTabs)
+
+        viewNavActivePill = findViewById(R.id.viewNavActivePill)
+
         navHome = findViewById(R.id.navHome)
 
         navSearch = findViewById(R.id.navSearch)
@@ -1442,27 +1470,15 @@ class MainActivity : AppCompatActivity() {
 
         ivNavHome = findViewById(R.id.ivNavHome)
 
-        tvNavHome = findViewById(R.id.tvNavHome)
-
         ivNavSearch = findViewById(R.id.ivNavSearch)
-
-        tvNavSearch = findViewById(R.id.tvNavSearch)
 
         ivNavLibrary = findViewById(R.id.ivNavLibrary)
 
-        tvNavLibrary = findViewById(R.id.tvNavLibrary)
-
         ivNavProfile = findViewById(R.id.ivNavProfile)
 
-        tvNavProfile = findViewById(R.id.tvNavProfile)
+        layoutNavProfileAvatar = findViewById(R.id.layoutNavProfileAvatar)
 
-        indicatorHome = findViewById(R.id.indicatorHome)
-
-        indicatorSearch = findViewById(R.id.indicatorSearch)
-
-        indicatorLibrary = findViewById(R.id.indicatorLibrary)
-
-        indicatorProfile = findViewById(R.id.indicatorProfile)
+        ivNavProfileAvatar = findViewById(R.id.ivNavProfileAvatar)
 
 
 
@@ -1963,13 +1979,19 @@ class MainActivity : AppCompatActivity() {
 
         tvStatLikes = findViewById(R.id.tvStatLikes)
 
-        tvStatHistory = findViewById(R.id.tvStatHistory)
+        tvStatDownloads = findViewById(R.id.tvStatDownloads)
 
         cardMetricLikes = findViewById(R.id.cardMetricLikes)
 
         cardMetricPlaylists = findViewById(R.id.cardMetricPlaylists)
 
-        cardMetricHistory = findViewById(R.id.cardMetricHistory)
+        cardMetricDownloads = findViewById(R.id.cardMetricDownloads)
+
+        rvProfilePlaylists = findViewById(R.id.rvProfilePlaylists)
+
+        tvProfileMenuAudioSubtitle = findViewById(R.id.tvProfileMenuAudioSubtitle)
+
+        tvProfileMenuEditSubtitle = findViewById(R.id.tvProfileMenuEditSubtitle)
 
         pillBitrate160 = findViewById(R.id.pillBitrate160)
 
@@ -3546,6 +3568,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupBottomNavigation() {
 
+        layoutBottomNavTabs.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+
+            val newWidth = right - left
+
+            val oldWidth = oldRight - oldLeft
+
+            if (newWidth > 0 && newWidth != oldWidth) {
+
+                updateActiveNavPill(currentTabIndex, animate = false)
+
+            }
+
+        }
+
         navHome.setOnClickListener { switchTab(0) }
 
         navSearch.setOnClickListener { switchTab(1) }
@@ -3604,6 +3640,60 @@ class MainActivity : AppCompatActivity() {
 
 
 
+    private fun updateActiveNavPill(tabIndex: Int, animate: Boolean) {
+
+        if (!::layoutBottomNavTabs.isInitialized || !::viewNavActivePill.isInitialized) return
+
+        val tabsWidth = layoutBottomNavTabs.width
+
+        if (tabsWidth <= 0) {
+
+            layoutBottomNavTabs.post { updateActiveNavPill(currentTabIndex, animate = false) }
+
+            return
+
+        }
+
+        val tabWidth = tabsWidth / 4f
+
+        val pillWidth = tabWidth.toInt()
+
+        val pillParams = viewNavActivePill.layoutParams
+
+        if (pillParams != null && pillParams.width != pillWidth) {
+
+            pillParams.width = pillWidth
+
+            viewNavActivePill.layoutParams = pillParams
+
+        }
+
+        val targetX = tabIndex * tabWidth
+
+        viewNavActivePill.animate().cancel()
+
+        if (animate) {
+
+            viewNavActivePill.animate()
+
+                .translationX(targetX)
+
+                .setDuration(220L)
+
+                .setInterpolator(DecelerateInterpolator(1.6f))
+
+                .start()
+
+        } else {
+
+            viewNavActivePill.translationX = targetX
+
+        }
+
+    }
+
+
+
     private fun switchTab(tabIndex: Int) {
         currentTabIndex = tabIndex
         if (::layoutOpenedPlaylistOverlay.isInitialized && layoutOpenedPlaylistOverlay.visibility == View.VISIBLE) {
@@ -3646,51 +3736,55 @@ class MainActivity : AppCompatActivity() {
 
 
 
-        val activeColor = ContextCompat.getColor(this, R.color.accent_primary)
+        val activeColor = Color.WHITE
 
-        val inactiveColor = ContextCompat.getColor(this, R.color.text_secondary)
+        val inactiveColor = Color.parseColor("#E0E0E8")
 
 
+
+        ivNavHome.setImageResource(if (tabIndex == 0) R.drawable.ic_nav_home_active else R.drawable.ic_nav_home)
 
         ivNavHome.imageTintList = ColorStateList.valueOf(if (tabIndex == 0) activeColor else inactiveColor)
 
-        tvNavHome.setTextColor(if (tabIndex == 0) activeColor else inactiveColor)
 
 
+        ivNavSearch.setImageResource(if (tabIndex == 1) R.drawable.ic_nav_search_active else R.drawable.ic_nav_search)
 
         ivNavSearch.imageTintList = ColorStateList.valueOf(if (tabIndex == 1) activeColor else inactiveColor)
 
-        tvNavSearch.setTextColor(if (tabIndex == 1) activeColor else inactiveColor)
 
 
+        ivNavLibrary.setImageResource(if (tabIndex == 2) R.drawable.ic_nav_library_active else R.drawable.ic_nav_library)
 
         ivNavLibrary.imageTintList = ColorStateList.valueOf(if (tabIndex == 2) activeColor else inactiveColor)
 
-        tvNavLibrary.setTextColor(if (tabIndex == 2) activeColor else inactiveColor)
 
 
+        ivNavProfile.setImageResource(if (tabIndex == 3) R.drawable.ic_nav_profile_active else R.drawable.ic_nav_profile)
 
         ivNavProfile.imageTintList = ColorStateList.valueOf(if (tabIndex == 3) activeColor else inactiveColor)
 
-        tvNavProfile.setTextColor(if (tabIndex == 3) activeColor else inactiveColor)
+
+
+        if (::layoutNavProfileAvatar.isInitialized) {
+
+            layoutNavProfileAvatar.strokeColor = if (tabIndex == 3) Color.WHITE else Color.parseColor("#66FFFFFF")
+
+            layoutNavProfileAvatar.strokeWidth = dpToPx(if (tabIndex == 3) 2 else 1)
+
+        }
 
 
 
-        // Active Tab Indicator Dash
+        val shouldAnimate = layoutBottomNavTabs.width > 0
 
-        indicatorHome.visibility = if (tabIndex == 0) View.VISIBLE else View.INVISIBLE
-
-        indicatorSearch.visibility = if (tabIndex == 1) View.VISIBLE else View.INVISIBLE
-
-        indicatorLibrary.visibility = if (tabIndex == 2) View.VISIBLE else View.INVISIBLE
-
-        indicatorProfile.visibility = if (tabIndex == 3) View.VISIBLE else View.INVISIBLE
+        updateActiveNavPill(tabIndex, animate = shouldAnimate)
 
 
 
         // Tactile Spring Bounce Animation
 
-        val selectedIcon = when (tabIndex) {
+        val selectedIcon: View = when (tabIndex) {
 
             0 -> ivNavHome
 
@@ -3698,11 +3792,23 @@ class MainActivity : AppCompatActivity() {
 
             2 -> ivNavLibrary
 
-            else -> ivNavProfile
+            else -> if (::layoutNavProfileAvatar.isInitialized && layoutNavProfileAvatar.visibility == View.VISIBLE) {
+
+                layoutNavProfileAvatar
+
+            } else {
+
+                ivNavProfile
+
+            }
 
         }
 
-        animateTabBounce(selectedIcon)
+        if (shouldAnimate) {
+
+            animateTabBounce(selectedIcon)
+
+        }
 
         if (tabIndex == 3) {
             tabProfileView.post {
@@ -4579,7 +4685,6 @@ class MainActivity : AppCompatActivity() {
 
         tvHeaderAppLogo.text = createSpannable()
         findViewById<TextView>(R.id.tvSkeletonHeaderLogo)?.text = createSpannable()
-        findViewById<TextView>(R.id.tvProfileHeaderLogo)?.text = createSpannable()
 
     }
 
@@ -4789,6 +4894,22 @@ class MainActivity : AppCompatActivity() {
         }
 
 
+
+        override fun onPlaybackError(message: String) {
+            runOnUiThread {
+                if (::layoutFullBuffering.isInitialized) layoutFullBuffering.visibility = View.GONE
+                if (::pbFullBuffering.isInitialized) pbFullBuffering.visibility = View.GONE
+                if (::pbFullPlayBuffering.isInitialized) pbFullPlayBuffering.visibility = View.GONE
+                if (::pbMiniBuffering.isInitialized) pbMiniBuffering.visibility = View.GONE
+                if (::laserMiniBuffering.isInitialized) laserMiniBuffering.visibility = View.GONE
+                if (::pbMiniProgress.isInitialized) pbMiniProgress.visibility = View.VISIBLE
+                btnFullPlayPause.alpha = 1.0f
+                btnMiniPlayPause.alpha = 1.0f
+                if (message.isNotBlank()) {
+                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
 
         override fun onQueueChanged() {
 
@@ -5023,6 +5144,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateUiForTrack(track: Track) {
         updateDownloadButtonForTrack(track)
+
+        val resolvedVid = track.getResolvedVideoId().orEmpty()
+        com.example.ember.engine.SponsorBlockManager.onTrackChanged(resolvedVid)
+        if (resolvedVid.isNotBlank() && com.example.ember.data.EmberPlayerPreferences.isSponsorBlockEnabled(this)) {
+            lifecycleScope.launch {
+                com.example.ember.engine.SponsorBlockManager.getSegments(resolvedVid)
+            }
+        }
 
         if (::moreFromArtistAdapter.isInitialized) moreFromArtistAdapter.updatePlaybackState(track.id, true)
 
@@ -8145,6 +8274,8 @@ class MainActivity : AppCompatActivity() {
 
                 refreshLibraryTab()
 
+                refreshProfileUI()
+
                 dialog.dismiss()
 
                 Toast.makeText(this, "Created playlist \"$name\"", Toast.LENGTH_SHORT).show()
@@ -8920,35 +9051,75 @@ class MainActivity : AppCompatActivity() {
 
 
 
+        val tvBadgeEngine = view.findViewById<TextView>(R.id.tvInfoBadgeEngine)
+        val tvBadgeCodec = view.findViewById<TextView>(R.id.tvInfoBadgeCodec)
+        val tvBadgeSampleRate = view.findViewById<TextView>(R.id.tvInfoBadgeSampleRate)
         val tvTrackTitle = view.findViewById<TextView>(R.id.tvInfoTrackTitle)
-
         val tvArtistAlbum = view.findViewById<TextView>(R.id.tvInfoArtistAlbum)
-
         val tvStreamSource = view.findViewById<TextView>(R.id.tvInfoStreamSource)
-
         val tvDurationPayload = view.findViewById<TextView>(R.id.tvInfoDurationPayload)
-
+        val pbSongDna = view.findViewById<ProgressBar>(R.id.pbSongDnaLoading)
+        val tvSongDnaCredits = view.findViewById<TextView>(R.id.tvSongDnaCredits)
+        val tvSongDnaStory = view.findViewById<TextView>(R.id.tvSongDnaStory)
+        val tvSongDnaArtistBio = view.findViewById<TextView>(R.id.tvSongDnaArtistBio)
         val btnDone = view.findViewById<MaterialButton>(R.id.btnDoneAudioInfo)
 
-
+        val vid = track.getResolvedVideoId()
+        val meta = if (!vid.isNullOrBlank()) com.example.ember.engine.StreamResolutionEngine.getLatestMetadataForVideo(vid) else null
 
         tvTrackTitle.text = track.title
-
         tvArtistAlbum.text = "${track.artist} • ${track.album.ifBlank { "Single / EP" }}"
 
-        tvStreamSource.text = if (track.isYoutubeFallback) {
-
-            "YouTube High-Quality Audio Engine"
-
-        } else {
-
-            "Direct Akamai CDN (DES-ECB Decrypted)"
-
+        val isOffline = track.isDownloaded || (!track.localAudioPath.isNullOrBlank() && java.io.File(track.localAudioPath!!).exists())
+        val codecLabel = when {
+            isOffline -> "LOCAL M4A"
+            meta?.mimeType?.contains("webm", true) == true || track.audioUrl.contains("mime=audio%2Fwebm") -> "OPUS"
+            else -> "AAC / MP4"
         }
+        val bitrateKbps = meta?.bitrateKbps?.takeIf { it > 0 } ?: 160
+        val sampleKhz = (meta?.sampleRateHz ?: 48000) / 1000.0
+        val loudnessStr = meta?.loudnessDb?.let { String.format(" • %.1f LUFS", it) }.orEmpty()
 
-        tvDurationPayload.text = "${track.duration} • MP4 / AAC • ExoPlayer Media3"
+        tvBadgeEngine.text = when {
+            isOffline -> "OFFLINE FILE"
+            meta?.sourceEngine?.isNotBlank() == true -> meta.sourceEngine.replace("_", " ")
+            track.audioUrl.contains("saavncdn.com") -> "JIOSAAVN 320K"
+            else -> "MULTI-CLIENT"
+        }
+        tvBadgeCodec.text = "$codecLabel • ${bitrateKbps}kbps"
+        tvBadgeSampleRate.text = String.format("%.1f kHz", sampleKhz)
 
+        tvStreamSource.text = when {
+            isOffline -> "Offline Device Cache (${track.fileSize / 1024} KB)"
+            meta != null -> "Echo Resolver (${meta.clientName}) • itag ${meta.itag}$loudnessStr"
+            track.audioUrl.contains("saavncdn.com") -> "JioSaavn HD CDN (DES-ECB 320kbps)"
+            else -> "YouTube Multi-Client Streaming Engine"
+        }
+        tvDurationPayload.text = "${track.duration} • $codecLabel (${bitrateKbps} kbps)$loudnessStr • ExoPlayer Media3"
 
+        lifecycleScope.launch {
+            val dna = com.example.ember.engine.SongDnaManager.loadSongDna(track.title, track.artist, vid)
+            pbSongDna.visibility = View.GONE
+
+            val creditsLines = buildList {
+                val perf = dna.credits.performers.ifEmpty { listOf(track.artist) }
+                add("Performed by: ${perf.joinToString(", ")}")
+                if (dna.credits.songwriters.isNotEmpty()) add("Written by: ${dna.credits.songwriters.joinToString(", ")}")
+                if (dna.credits.producers.isNotEmpty()) add("Produced by: ${dna.credits.producers.joinToString(", ")}")
+                if (!dna.credits.recordLabel.isNullOrBlank()) add("Label: ${dna.credits.recordLabel}")
+                if (!dna.credits.releaseDate.isNullOrBlank()) add("Released: ${dna.credits.releaseDate}")
+            }
+            tvSongDnaCredits.text = creditsLines.joinToString("\n")
+
+            if (!dna.songStory.isNullOrBlank()) {
+                tvSongDnaStory.text = "${dna.songStoryTitle ?: "Behind the Track"}\n${dna.songStory}"
+                tvSongDnaStory.visibility = View.VISIBLE
+            }
+            if (!dna.artistBio.isNullOrBlank()) {
+                tvSongDnaArtistBio.text = "About ${track.artist}:\n${dna.artistBio}"
+                tvSongDnaArtistBio.visibility = View.VISIBLE
+            }
+        }
 
         btnDone.setOnClickListener { dialog.dismiss() }
 
@@ -9200,109 +9371,51 @@ class MainActivity : AppCompatActivity() {
 
             try {
 
-                val cleanTitle = track.title.substringBefore("(").substringBefore("-").trim()
+                val result = com.example.ember.engine.EmberLyricsEngine.fetchLyricsWaterfall(
+                    rawTitle = track.title,
+                    rawArtist = track.artist,
+                    durationSec = track.durationSec,
+                    videoId = track.getResolvedVideoId()
+                )
 
-                val cleanArtist = track.artist.split(",").firstOrNull()?.trim() ?: track.artist
+                val parsedLines = if (!result?.syncedLrc.isNullOrBlank()) {
+                    com.example.ember.engine.EmberLyricsEngine.parseLrcContent(result!!.syncedLrc!!)
+                        .map { LyricLine(it.timeMs, it.text) }
+                } else emptyList()
 
-                val url = "https://lrclib.net/api/get?track_name=${URLEncoder.encode(cleanTitle, "UTF-8")}&artist_name=${URLEncoder.encode(cleanArtist, "UTF-8")}"
+                if (parsedLines.isNotEmpty()) {
 
+                    withContext(Dispatchers.Main) {
 
+                        if (currentTrack?.id == track.id) {
 
-                val request = Request.Builder().url(url).build()
+                            cachedLyricsTrackId = track.id
 
-                val response = httpClient.newCall(request).execute()
+                            cachedSyncedLines = parsedLines
 
-                val body = response.body?.string()
+                            cachedPlainLyrics = null
 
-
-
-                if (response.isSuccessful && !body.isNullOrEmpty()) {
-
-                    val json = JSONObject(body)
-
-                    val syncedStr = json.optString("syncedLyrics")
-
-                    val plainStr = json.optString("plainLyrics")
-
-
-
-                    if (syncedStr.isNotEmpty()) {
-
-                        val parsedLines = mutableListOf<LyricLine>()
-
-                        val regex = Regex("\\[(\\d+):(\\d+\\.\\d+)\\](.*)")
-
-                        for (rawLine in syncedStr.lines()) {
-
-                            val match = regex.find(rawLine.trim())
-
-                            if (match != null) {
-
-                                val (mins, secs, text) = match.destructured
-
-                                val timeMs = (mins.toLong() * 60 * 1000) + (secs.toFloat() * 1000).toLong()
-
-                                if (text.trim().isNotEmpty()) {
-
-                                    parsedLines.add(LyricLine(timeMs, text.trim()))
-
-                                }
-
-                            }
+                            showSyncedLyrics(parsedLines)
 
                         }
 
+                    }
 
+                } else if (!result?.plainLyrics.isNullOrBlank()) {
 
-                        withContext(Dispatchers.Main) {
+                    val plainStr = result!!.plainLyrics!!
 
-                            if (currentTrack?.id == track.id) {
+                    withContext(Dispatchers.Main) {
 
-                                cachedLyricsTrackId = track.id
+                        if (currentTrack?.id == track.id) {
 
-                                cachedSyncedLines = parsedLines
+                            cachedLyricsTrackId = track.id
 
-                                cachedPlainLyrics = null
+                            cachedSyncedLines = emptyList()
 
-                                showSyncedLyrics(parsedLines)
+                            cachedPlainLyrics = plainStr
 
-                            }
-
-                        }
-
-                    } else if (plainStr.isNotEmpty()) {
-
-                        withContext(Dispatchers.Main) {
-
-                            if (currentTrack?.id == track.id) {
-
-                                cachedLyricsTrackId = track.id
-
-                                cachedSyncedLines = emptyList()
-
-                                cachedPlainLyrics = plainStr
-
-                                showPlainLyrics(plainStr)
-
-                            }
-
-                        }
-
-                    } else {
-
-                        withContext(Dispatchers.Main) {
-
-                            if (currentTrack?.id == track.id) {
-
-                                cachedLyricsTrackId = track.id
-
-                                cachedSyncedLines = emptyList()
-
-                                cachedPlainLyrics = null
-
-                                showNoLyrics()
-
-                            }
+                            showPlainLyrics(plainStr)
 
                         }
 
@@ -9538,123 +9651,59 @@ class MainActivity : AppCompatActivity() {
 
             try {
 
-                val cleanTitle = track.title.substringBefore("(").substringBefore("-").trim()
+                val result = com.example.ember.engine.EmberLyricsEngine.fetchLyricsWaterfall(
+                    rawTitle = track.title,
+                    rawArtist = track.artist,
+                    durationSec = track.durationSec,
+                    videoId = track.getResolvedVideoId()
+                )
 
-                val cleanArtist = track.artist.split(",").firstOrNull()?.trim() ?: track.artist
+                val parsedLines = if (!result?.syncedLrc.isNullOrBlank()) {
+                    com.example.ember.engine.EmberLyricsEngine.parseLrcContent(result!!.syncedLrc!!)
+                        .map { LyricLine(it.timeMs, it.text) }
+                } else emptyList()
 
-                val url = "https://lrclib.net/api/get?track_name=${URLEncoder.encode(cleanTitle, "UTF-8")}&artist_name=${URLEncoder.encode(cleanArtist, "UTF-8")}"
+                if (parsedLines.isNotEmpty()) {
 
+                    withContext(Dispatchers.Main) {
 
+                        pbLyricsLoading.visibility = View.GONE
 
-                val request = Request.Builder().url(url).build()
+                        badgeLyricsSource.text = "${result!!.provider} SYNCED"
 
-                val response = httpClient.newCall(request).execute()
-
-                val body = response.body?.string()
-
-
-
-                if (response.isSuccessful && !body.isNullOrEmpty()) {
-
-                    val json = JSONObject(body)
-
-                    val syncedStr = json.optString("syncedLyrics")
-
-                    val plainStr = json.optString("plainLyrics")
-
-
-
-                    if (syncedStr.isNotEmpty()) {
-
-                        // Parse synced LRC format: [mm:ss.xx] line
-
-                        val parsedLines = mutableListOf<LyricLine>()
-
-                        val regex = Regex("\\[(\\d+):(\\d+\\.\\d+)\\](.*)")
-
-                        for (rawLine in syncedStr.lines()) {
-
-                            val match = regex.find(rawLine.trim())
-
-                            if (match != null) {
-
-                                val (mins, secs, text) = match.destructured
-
-                                val timeMs = (mins.toLong() * 60 * 1000) + (secs.toFloat() * 1000).toLong()
-
-                                if (text.trim().isNotEmpty()) {
-
-                                    parsedLines.add(LyricLine(timeMs, text.trim()))
-
-                                }
-
-                            }
-
+                        val lyricsAdapter = LyricsAdapter { line ->
+                            player?.seekTo(line.timeMs)
                         }
 
+                        lyricsAdapter.setLines(parsedLines)
 
+                        rvLyrics.layoutManager = LinearLayoutManager(this@MainActivity)
 
-                        withContext(Dispatchers.Main) {
+                        rvLyrics.adapter = lyricsAdapter
 
-                            pbLyricsLoading.visibility = View.GONE
+                        rvLyrics.visibility = View.VISIBLE
 
-                            badgeLyricsSource.text = "LRCLIB SYNCED"
+                        scrollLyrics.visibility = View.GONE
 
+                        activeLyricsAdapter = lyricsAdapter
 
+                        activeLyricsRecyclerView = rvLyrics
 
-                            val lyricsAdapter = LyricsAdapter { line ->
+                    }
 
-                                player?.seekTo(line.timeMs)
+                } else if (!result?.plainLyrics.isNullOrBlank()) {
 
-                            }
+                    withContext(Dispatchers.Main) {
 
-                            lyricsAdapter.setLines(parsedLines)
+                        pbLyricsLoading.visibility = View.GONE
 
-                            rvLyrics.layoutManager = LinearLayoutManager(this@MainActivity)
+                        badgeLyricsSource.text = "${result!!.provider} PLAIN"
 
-                            rvLyrics.adapter = lyricsAdapter
+                        tvLyricsContent.text = result.plainLyrics
 
-                            rvLyrics.visibility = View.VISIBLE
+                        scrollLyrics.visibility = View.VISIBLE
 
-                            scrollLyrics.visibility = View.GONE
-
-
-
-                            activeLyricsAdapter = lyricsAdapter
-
-                            activeLyricsRecyclerView = rvLyrics
-
-                        }
-
-                    } else if (plainStr.isNotEmpty()) {
-
-                        withContext(Dispatchers.Main) {
-
-                            pbLyricsLoading.visibility = View.GONE
-
-                            badgeLyricsSource.text = "PLAIN LYRICS"
-
-                            tvLyricsContent.text = plainStr
-
-                            scrollLyrics.visibility = View.VISIBLE
-
-                            rvLyrics.visibility = View.GONE
-
-                        }
-
-                    } else {
-
-                        withContext(Dispatchers.Main) {
-
-                            pbLyricsLoading.visibility = View.GONE
-
-                            tvLyricsContent.text = "♪ Instrumental soundscape or no lyrics found.\n\nEnjoy the high-fidelity audio stream!"
-
-                            scrollLyrics.visibility = View.VISIBLE
-
-                            rvLyrics.visibility = View.GONE
-
-                        }
+                        rvLyrics.visibility = View.GONE
 
                     }
 
@@ -9733,6 +9782,9 @@ class MainActivity : AppCompatActivity() {
         dialog.window?.let { win ->
             win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             win.setDimAmount(0.78f)
+        }
+        dialog.setOnDismissListener {
+            refreshProfileUI()
         }
 
         val btnCloseEQ = view.findViewById<ImageButton>(R.id.btnCloseEQ)
@@ -10020,9 +10072,22 @@ class MainActivity : AppCompatActivity() {
 
                     tvTimerLabel.text = "Timer"
 
-                    player?.pause()
-
-                    Toast.makeText(this@MainActivity, "Sleep Timer: Playback stopped.", Toast.LENGTH_SHORT).show()
+                    lifecycleScope.launch {
+                        val activePlayer = EmberPlaybackService.instance?.player ?: player
+                        if (activePlayer != null && activePlayer.isPlaying) {
+                            val initialVol = activePlayer.volume
+                            val steps = 20
+                            for (i in steps downTo 1) {
+                                activePlayer.volume = initialVol * (i.toFloat() / steps)
+                                kotlinx.coroutines.delay(150L)
+                            }
+                            activePlayer.pause()
+                            activePlayer.volume = initialVol
+                        } else {
+                            activePlayer?.pause()
+                        }
+                        Toast.makeText(this@MainActivity, "Sleep Timer: Playback faded out.", Toast.LENGTH_SHORT).show()
+                    }
 
                 }
 
@@ -10605,9 +10670,7 @@ class MainActivity : AppCompatActivity() {
 
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
 
-            switchTab(2)
-
-            cardLikedSongs.performClick()
+            openLikedSongsView()
 
         }
 
@@ -10623,13 +10686,75 @@ class MainActivity : AppCompatActivity() {
 
 
 
-        cardMetricHistory.setOnClickListener {
+        cardMetricDownloads.setOnClickListener {
 
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
 
-            openListeningActivityDialog()
+            openDownloadedSongsView()
 
         }
+
+
+
+        // Profile Horizontal Playlists RecyclerView
+
+        profilePlaylistAdapter = ProfilePlaylistCardAdapter(
+
+            onCardClick = { item ->
+
+                rvProfilePlaylists.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+
+                when (item) {
+
+                    is ProfilePlaylistItem.LikedSongs -> openLikedSongsView()
+
+                    is ProfilePlaylistItem.UserPlaylist -> openPlaylistView(item.playlist)
+
+                    is ProfilePlaylistItem.CreatePlaylist -> openCreatePlaylistDialog()
+
+                }
+
+            },
+
+            onPlayClick = { item ->
+
+                rvProfilePlaylists.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+
+                when (item) {
+
+                    is ProfilePlaylistItem.LikedSongs -> {
+
+                        val liked = dbManager.getLikedSongs()
+
+                        if (liked.isEmpty()) openLikedSongsView() else playTrackList(liked, "Liked Songs")
+
+                    }
+
+                    is ProfilePlaylistItem.UserPlaylist -> {
+
+                        if (item.playlist.tracks.isEmpty()) {
+
+                            openPlaylistView(item.playlist)
+
+                        } else {
+
+                            playTrackList(item.playlist.tracks, item.playlist.name)
+
+                        }
+
+                    }
+
+                    is ProfilePlaylistItem.CreatePlaylist -> openCreatePlaylistDialog()
+
+                }
+
+            }
+
+        )
+
+        rvProfilePlaylists.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+
+        rvProfilePlaylists.adapter = profilePlaylistAdapter
 
 
 
@@ -10730,6 +10855,18 @@ class MainActivity : AppCompatActivity() {
         val profileScrollView = findViewById<androidx.core.widget.NestedScrollView>(R.id.profileScrollView)
         val profileTopHeader = findViewById<View>(R.id.profileTopHeader)
 
+        profileTopHeader?.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val headerHeight = bottom - top
+            if (headerHeight > 0 && profileScrollView != null && profileScrollView.paddingTop != headerHeight) {
+                profileScrollView.setPadding(
+                    profileScrollView.paddingLeft,
+                    headerHeight,
+                    profileScrollView.paddingRight,
+                    profileScrollView.paddingBottom
+                )
+            }
+        }
+
         profileScrollView?.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             val ratio = (scrollY / 120f).coerceIn(0f, 1f)
             val alpha = (ratio * 255).toInt()
@@ -10741,27 +10878,14 @@ class MainActivity : AppCompatActivity() {
             openEditProfileDialog()
         }
 
+        findViewById<View>(R.id.layoutProfileIdentity)?.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            openEditProfileDialog()
+        }
+
         findViewById<View>(R.id.btnProfileSeeAllPlaylists)?.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             switchTab(2)
-        }
-
-        findViewById<View>(R.id.cardProfileLikedSongs)?.setOnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            switchTab(2)
-            cardLikedSongs.performClick()
-        }
-
-        findViewById<View>(R.id.cardProfileChillVibes)?.setOnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            switchTab(1)
-            executeSearch("Lo-Fi Chill")
-        }
-
-        findViewById<View>(R.id.cardProfileWorkout)?.setOnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            switchTab(1)
-            executeSearch("Workout")
         }
 
         findViewById<View>(R.id.cardYourActivity)?.setOnClickListener {
@@ -10774,9 +10898,9 @@ class MainActivity : AppCompatActivity() {
             openEditProfileDialog()
         }
 
-        findViewById<View>(R.id.layoutMenuAppSettings)?.setOnClickListener {
+        findViewById<View>(R.id.layoutMenuAudioSettings)?.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            openAppSettingsBottomSheet()
+            openEqualizerDialog()
         }
 
         findViewById<View>(R.id.layoutMenuUpdates)?.setOnClickListener {
@@ -11077,6 +11201,58 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val switchSkipSilence = view.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.dialogSwitchSkipSilence)
+        switchSkipSilence?.isChecked = com.example.ember.data.EmberPlayerPreferences.isSkipSilenceEnabled(this)
+        switchSkipSilence?.setOnCheckedChangeListener { _, isChecked ->
+            com.example.ember.data.EmberPlayerPreferences.setSkipSilenceEnabled(this, isChecked)
+            EmberPlaybackService.instance?.applyAudioPreferences()
+            Toast.makeText(this, "Skip Silence: ${if (isChecked) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
+        }
+
+        val switchAudioNorm = view.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.dialogSwitchAudioNormalization)
+        switchAudioNorm?.isChecked = com.example.ember.data.EmberPlayerPreferences.isAudioNormalizationEnabled(this)
+        switchAudioNorm?.setOnCheckedChangeListener { _, isChecked ->
+            com.example.ember.data.EmberPlayerPreferences.setAudioNormalizationEnabled(this, isChecked)
+            EmberPlaybackService.instance?.applyAudioPreferences()
+            Toast.makeText(this, "Audio Normalization: ${if (isChecked) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
+        }
+
+        val switchSponsorBlock = view.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.dialogSwitchSponsorBlock)
+        switchSponsorBlock?.isChecked = com.example.ember.data.EmberPlayerPreferences.isSponsorBlockEnabled(this)
+        switchSponsorBlock?.setOnCheckedChangeListener { _, isChecked ->
+            com.example.ember.data.EmberPlayerPreferences.setSponsorBlockEnabled(this, isChecked)
+            Toast.makeText(this, "SponsorBlock Auto-Skip: ${if (isChecked) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
+        }
+
+        val switchResumeBt = view.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.dialogSwitchResumeBt)
+        switchResumeBt?.isChecked = com.example.ember.data.EmberPlayerPreferences.isResumeOnBluetoothEnabled(this)
+        switchResumeBt?.setOnCheckedChangeListener { _, isChecked ->
+            com.example.ember.data.EmberPlayerPreferences.setResumeOnBluetoothEnabled(this, isChecked)
+            Toast.makeText(this, "Resume on Bluetooth: ${if (isChecked) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
+        }
+
+        val switchPauseMute = view.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.dialogSwitchPauseMute)
+        switchPauseMute?.isChecked = com.example.ember.data.EmberPlayerPreferences.isPauseOnMuteEnabled(this)
+        switchPauseMute?.setOnCheckedChangeListener { _, isChecked ->
+            com.example.ember.data.EmberPlayerPreferences.setPauseOnMuteEnabled(this, isChecked)
+            Toast.makeText(this, "Pause on Mute: ${if (isChecked) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
+        }
+
+        val speedPresets = listOf(1.0f, 1.25f, 1.5f, 0.8f)
+        val btnSpeed = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.dialogBtnPlaybackSpeed)
+        fun formatSpeed(s: Float): String = if (s == 1.0f) "1.0x" else "${s}x"
+        btnSpeed?.text = formatSpeed(com.example.ember.data.EmberPlayerPreferences.getPlaybackSpeed(this))
+        btnSpeed?.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            val cur = com.example.ember.data.EmberPlayerPreferences.getPlaybackSpeed(this)
+            val idx = speedPresets.indexOfFirst { p -> kotlin.math.abs(p - cur) < 0.05f }
+            val next = speedPresets[(idx + 1) % speedPresets.size]
+            com.example.ember.data.EmberPlayerPreferences.setPlaybackSpeed(this, next)
+            btnSpeed.text = formatSpeed(next)
+            EmberPlaybackService.instance?.applyAudioPreferences()
+            Toast.makeText(this, "Playback Speed: ${formatSpeed(next)}", Toast.LENGTH_SHORT).show()
+        }
+
         val tvSyncStatus = view.findViewById<TextView>(R.id.dialogTvCloudSyncStatus)
         view.findViewById<View>(R.id.dialogBtnSyncNow)?.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -11178,6 +11354,7 @@ class MainActivity : AppCompatActivity() {
         EmberUpdateManager.addDownloadListener(settingsDownloadListener)
         dialog.setOnDismissListener {
             EmberUpdateManager.removeDownloadListener(settingsDownloadListener)
+            refreshProfileUI()
         }
 
         btnCheckUpdates?.setOnClickListener {
@@ -11425,13 +11602,43 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun playTrackList(tracks: List<Track>, label: String) {
+        if (tracks.isEmpty()) {
+            Toast.makeText(this, "$label is empty", Toast.LENGTH_SHORT).show()
+            return
+        }
+        playlistQueue.clear()
+        playlistQueue.addAll(tracks)
+        currentTrackIndex = 0
+        playTrack(tracks[0])
+        Toast.makeText(this, "Playing $label", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun formatListeningTime(historyCount: Int): String {
+        val estimatedMinutes = historyCount * 3.5
+        val hours = (estimatedMinutes / 60.0).toInt()
+        return when {
+            hours > 0 -> "${hours}h+"
+            historyCount > 0 -> "${estimatedMinutes.toInt()}m"
+            else -> "0h"
+        }
+    }
+
+    private fun getListenerTierLabel(historyCount: Int): String = when {
+        historyCount >= 20 -> "Top 1%"
+        historyCount >= 10 -> "Top 5%"
+        historyCount > 0 -> "Rising"
+        else -> "Explorer"
+    }
+
     private fun openListeningActivityDialog() {
         val (playlistsCount, likedCount, historyCount) = dbManager.getStats()
-        val hours = if (historyCount > 0) (historyCount * 3.5 / 60).toInt().coerceAtLeast(48) else 48
-        val songsPlayed = if (historyCount > 0) historyCount * 4 else 542
+        val hoursDisplay = formatListeningTime(historyCount)
+        val tierLabel = getListenerTierLabel(historyCount)
+        val dlCount = dbManager.getDownloadedCount()
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle("Your Music Journey")
-            .setMessage("📊 Listening Summary:\n\n• $songsPlayed Songs Streamed\n• ${hours}h+ Total Listening Time\n• $likedCount Favorites in Your Library\n• Top 1% Active Listener on EMBER\n\nKeep listening to unlock more dynamic audio milestones!")
+            .setMessage("Listening Summary:\n\n• $historyCount Songs Played\n• $hoursDisplay Total Listening Time\n• $likedCount Liked Songs • $playlistsCount Playlists\n• $dlCount Downloaded Offline\n• $tierLabel Listener on EMBER\n\nKeep listening to unlock more audio milestones!")
             .setPositiveButton("Awesome", null)
             .show()
     }
@@ -11696,84 +11903,83 @@ class MainActivity : AppCompatActivity() {
 
         val (playlistsCount, likedCount, historyCount) = dbManager.getStats()
 
+        val dlCount = dbManager.getDownloadedCount()
+
         tvStatPlaylists.text = playlistsCount.toString()
+
         tvStatLikes.text = likedCount.toString()
 
-        val estimatedMinutes = historyCount * 3.5
-        val hours = (estimatedMinutes / 60.0).toInt()
-        val hoursDisplay = if (hours > 0) "${hours}h+" else if (historyCount > 0) "${estimatedMinutes.toInt()}m" else "0h"
-        tvStatHistory.text = hoursDisplay
+        tvStatDownloads.text = dlCount.toString()
 
-        findViewById<TextView>(R.id.tvProfileLikedSubtitle)?.text = "$likedCount Songs"
+        val hoursDisplay = formatListeningTime(historyCount)
 
-        // Dynamic binding for My Playlists section in Profile
+        // Dynamic binding for My Playlists RecyclerView in Profile
+
         val userPlaylists = dbManager.getPlaylists()
-        val tvChillTitle = findViewById<TextView>(R.id.tvProfileChillTitle)
-        val tvChillSubtitle = findViewById<TextView>(R.id.tvProfileChillSubtitle)
-        val tvWorkoutTitle = findViewById<TextView>(R.id.tvProfileWorkoutTitle)
-        val tvWorkoutSubtitle = findViewById<TextView>(R.id.tvProfileWorkoutSubtitle)
 
-        if (userPlaylists.isNotEmpty()) {
-            val pl1 = userPlaylists[0]
-            tvChillTitle?.text = pl1.name
-            tvChillSubtitle?.text = "${pl1.tracks.size} Songs"
-            findViewById<View>(R.id.cardProfileChillVibes)?.setOnClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                openPlaylistView(pl1)
-            }
-        } else {
-            tvChillTitle?.text = "Chill Vibes"
-            tvChillSubtitle?.text = "Curated Mix"
-            findViewById<View>(R.id.cardProfileChillVibes)?.setOnClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                switchTab(1)
-                executeSearch("Lo-Fi Chill")
-            }
-        }
+        if (::profilePlaylistAdapter.isInitialized) {
 
-        if (userPlaylists.size > 1) {
-            val pl2 = userPlaylists[1]
-            tvWorkoutTitle?.text = pl2.name
-            tvWorkoutSubtitle?.text = "${pl2.tracks.size} Songs"
-            findViewById<View>(R.id.cardProfileWorkout)?.setOnClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                openPlaylistView(pl2)
+            val profileItems = buildList {
+
+                add(ProfilePlaylistItem.LikedSongs(likedCount))
+
+                userPlaylists.forEachIndexed { index, playlist ->
+
+                    add(ProfilePlaylistItem.UserPlaylist(playlist, index))
+
+                }
+
+                add(ProfilePlaylistItem.CreatePlaylist)
+
             }
-        } else {
-            tvWorkoutTitle?.text = "+ New Playlist"
-            tvWorkoutSubtitle?.text = "Custom Mix"
-            findViewById<View>(R.id.cardProfileWorkout)?.setOnClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                openCreatePlaylistDialog()
-            }
+
+            profilePlaylistAdapter.setItems(profileItems)
+
         }
 
         findViewById<TextView>(R.id.tvActivitySongsCount)?.text = historyCount.toString()
+
         findViewById<TextView>(R.id.tvActivityTotalHours)?.text = hoursDisplay
-        val topPercent = when {
-            historyCount >= 20 -> "Top 1%"
-            historyCount >= 10 -> "Top 5%"
-            historyCount > 0 -> "Rising"
-            else -> "Explorer"
-        }
-        findViewById<TextView>(R.id.tvActivityTopPercent)?.text = topPercent
+
+        findViewById<TextView>(R.id.tvActivityTopPercent)?.text = getListenerTierLabel(historyCount)
 
         findViewById<TextView>(R.id.tvProfileFooterEdition)?.text = "EMBER Music • v${EmberUpdateManager.getCurrentVersionName(this)} Studio"
 
         val savedPersona = getSharedPreferences("ember_profile_prefs", MODE_PRIVATE)
+
             .getString("sound_persona", null)
+
+            ?.trim()
+
+            ?.takeIf { it.isNotEmpty() }
+
         tvProfilePersona.text = "EMBER Pro"
+
         findViewById<TextView>(R.id.tvProfileBio)?.text = savedPersona ?: "\"Music makes everything better 🎵\""
 
+        tvProfileMenuEditSubtitle?.text = savedPersona ?: "Name, photo & sound persona"
 
+        // Audio Console Bitrate + EQ Preset
 
-        // Audio Console EQ Preset
+        val audioPrefs = getSharedPreferences("ember_audio_prefs", MODE_PRIVATE)
 
-        val eqPreset = getSharedPreferences("ember_audio_prefs", MODE_PRIVATE)
+        val bitrate = audioPrefs.getString("streaming_bitrate", "320") ?: "320"
 
-            .getString("active_eq_preset", "Deep Bass Boost (+6dB)")
+        val isEqEnabled = audioPrefs.getBoolean("eq_enabled", true)
+
+        val eqPreset = audioPrefs.getString("eq_preset", "Flat") ?: "Flat"
 
         tvEqPresetName.text = eqPreset
+
+        tvProfileMenuAudioSubtitle?.text = if (isEqEnabled) {
+
+            "$bitrate kbps • EQ: $eqPreset"
+
+        } else {
+
+            "$bitrate kbps • Equalizer Off"
+
+        }
 
 
 
@@ -11831,6 +12037,22 @@ class MainActivity : AppCompatActivity() {
 
                 }
 
+                if (::layoutNavProfileAvatar.isInitialized) {
+
+                    layoutNavProfileAvatar.visibility = View.VISIBLE
+
+                    ivNavProfile.visibility = View.GONE
+
+                    ivNavProfileAvatar.load(avatarUrl) {
+
+                        crossfade(true)
+
+                        transformations(coil.transform.CircleCropTransformation())
+
+                    }
+
+                }
+
             } else {
 
                 ivUserProfilePic.visibility = View.GONE
@@ -11845,6 +12067,14 @@ class MainActivity : AppCompatActivity() {
 
                 tvHeaderAvatarInit.text = user.displayName.firstOrNull()?.uppercase() ?: "U"
 
+                if (::layoutNavProfileAvatar.isInitialized) {
+
+                    layoutNavProfileAvatar.visibility = View.GONE
+
+                    ivNavProfile.visibility = View.VISIBLE
+
+                }
+
             }
 
         } else {
@@ -11852,6 +12082,14 @@ class MainActivity : AppCompatActivity() {
             layoutLoggedIn.visibility = View.GONE
 
             layoutAuthForm.visibility = View.VISIBLE
+
+            if (::layoutNavProfileAvatar.isInitialized) {
+
+                layoutNavProfileAvatar.visibility = View.GONE
+
+                ivNavProfile.visibility = View.VISIBLE
+
+            }
 
         }
 
@@ -11884,6 +12122,8 @@ class MainActivity : AppCompatActivity() {
             layoutMainAppShell.visibility = View.VISIBLE
 
             bottomNav.visibility = View.VISIBLE
+
+            refreshProfileUI()
 
             switchTab(0)
 
@@ -12302,6 +12542,20 @@ class MainActivity : AppCompatActivity() {
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
+        @Suppress("DEPRECATION")
+
+        window.statusBarColor = Color.TRANSPARENT
+
+        @Suppress("DEPRECATION")
+
+        window.navigationBarColor = Color.TRANSPARENT
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+
+            window.isNavigationBarContrastEnforced = false
+
+        }
+
 
 
         val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
@@ -12338,23 +12592,21 @@ class MainActivity : AppCompatActivity() {
 
 
 
+            val targetBottomMargin = if (navBarHeight > 0) navBarHeight + dpToPx(6) else dpToPx(24)
+
+            val bottomNavParams = bottomNav.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+
+            if (bottomNavParams != null && bottomNavParams.bottomMargin != targetBottomMargin) {
+
+                bottomNavParams.bottomMargin = targetBottomMargin
+
+                bottomNav.layoutParams = bottomNavParams
+
+            }
+
+
+
             if (navBarHeight > 0) {
-
-                val baseBottomNavHeight = dpToPx(64)
-
-                val bottomNavParams = bottomNav.layoutParams
-
-                if (bottomNavParams != null && bottomNavParams.height != baseBottomNavHeight + navBarHeight) {
-
-                    bottomNavParams.height = baseBottomNavHeight + navBarHeight
-
-                    bottomNav.layoutParams = bottomNavParams
-
-                    bottomNav.setPadding(0, 0, 0, navBarHeight)
-
-                }
-
-
 
                 layoutFullPlayerBottomDock.setPadding(
 
